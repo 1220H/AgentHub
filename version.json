@@ -1,4 +1,4 @@
 {
-  "version": "3.4.1",
-  "notes": "v3.4.1：修复电脑上没有同步扩展（extension）文件夹的问题——更新后会自动补下载。\n网页记录同步：设置 → 🔄 网页记录同步。"
+  "version": "3.4.2",
+  "notes": "v3.4.2：同步扩展改放到 E 盘（E:\\AIData\\agenthub-extension），C 盘里的旧 extension 文件夹会自动删掉。"
 }

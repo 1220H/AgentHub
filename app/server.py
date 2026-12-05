@@ -29,7 +29,7 @@ import webpush
 import urllib.request
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-VERSION = "3.4.1"
+VERSION = "3.4.2"
 IS_WIN = os.name == "nt"
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("AGENTHUB_DATA") or os.path.join(APP_DIR, "data")
@@ -704,7 +704,7 @@ def self_update_bytes(data, backup=True):
             rel = n[len(ext_src):]
             if ".." in rel.split("/"):
                 continue
-            dst = os.path.join(os.path.dirname(APP_DIR), "extension", *rel.split("/"))
+            dst = os.path.join(ext_dir(), *rel.split("/"))
             try:
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
                 with open(dst, "wb") as f:
@@ -3597,12 +3597,17 @@ def update_loop():
 # ---------------------------------------------------------------- 同步 Claude / ChatGPT 网页聊天记录（Edge 扩展发过来）
 
 SYNC_SRC = {"claude": {"name": "Claude", "agent": "claude"}, "chatgpt": {"name": "ChatGPT", "agent": "codex"}}
-EXT_DIR = os.path.join(os.path.dirname(APP_DIR), "extension")
+OLD_EXT_DIR = os.path.join(os.path.dirname(APP_DIR), "extension")
+
+
+def ext_dir():
+    """同步扩展放在 E 盘（和项目同一个盘），不占 C 盘。"""
+    return os.path.join(ai_root(), "agenthub-extension")
 
 
 def ext_version():
     try:
-        with open(os.path.join(EXT_DIR, "manifest.json"), encoding="utf-8") as f:
+        with open(os.path.join(ext_dir(), "manifest.json"), encoding="utf-8") as f:
             return json.load(f).get("version", "")
     except Exception:
         return ""
@@ -3610,8 +3615,8 @@ def ext_version():
 
 def ensure_extension(force=False):
     """旧版本的更新程序不会解压 extension 文件夹：缺了就从 GitHub 补下来。"""
-    if not force and os.path.isfile(os.path.join(EXT_DIR, "manifest.json")):
-        return {"ok": True, "dir": EXT_DIR, "version": ext_version()}
+    if not force and os.path.isfile(os.path.join(ext_dir(), "manifest.json")):
+        return {"ok": True, "dir": ext_dir(), "version": ext_version()}
     import io, zipfile
     u = upd_cfg()
     data = http_get("https://codeload.github.com/%s/zip/refs/heads/%s" % (u["repo"], u["branch"]), 180)
@@ -3620,13 +3625,15 @@ def ensure_extension(force=False):
     for n in z.namelist():
         parts = n.split("/")
         if len(parts) > 2 and parts[1] == "extension" and not n.endswith("/") and ".." not in parts:
-            dst = os.path.join(EXT_DIR, *parts[2:])
+            dst = os.path.join(ext_dir(), *parts[2:])
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             with open(dst, "wb") as f:
                 f.write(z.read(n))
             n_written += 1
-    log("下载了同步扩展", n_written, "个文件到", EXT_DIR)
-    return {"ok": n_written > 0, "dir": EXT_DIR, "version": ext_version()}
+    log("下载了同步扩展", n_written, "个文件到", ext_dir())
+    if n_written and os.path.isdir(OLD_EXT_DIR) and os.path.abspath(OLD_EXT_DIR) != os.path.abspath(ext_dir()):
+        _rmtree(OLD_EXT_DIR)   # 以前放在 C 盘的旧位置，删掉免得选错
+    return {"ok": n_written > 0, "dir": ext_dir(), "version": ext_version()}
 
 
 def ensure_extension_bg():
@@ -3769,7 +3776,7 @@ def sync_status():
             im = t.get("imported")
             if im:
                 counts[im["src"]] = counts.get(im["src"], 0) + 1
-    return {"state": sync_state(), "counts": counts, "ext_version": ext_version(), "ext_dir": EXT_DIR,
+    return {"state": sync_state(), "counts": counts, "ext_version": ext_version(), "ext_dir": ext_dir(),
             "settings": {"claude": cfg.get("claude", True), "chatgpt": cfg.get("chatgpt", True),
                          "chatgpt_projects": cfg.get("chatgpt_projects", ["UEA", "UEA2"]),
                          "interval_min": cfg.get("interval_min", 30)}}
