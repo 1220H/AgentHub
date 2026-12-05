@@ -29,7 +29,7 @@ import webpush
 import urllib.request
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-VERSION = "3.9.0"
+VERSION = "3.9.1"
 IS_WIN = os.name == "nt"
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("AGENTHUB_DATA") or os.path.join(APP_DIR, "data")

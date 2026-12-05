@@ -1,6 +1,6 @@
 // AgentHub 推送用的 service worker。
 // 推送本身不带内容：收到后回 AgentHub 取最新一条通知的标题和正文再显示。
-const CACHE = "agenthub-v33";
+const CACHE = "agenthub-v34";
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/", "/manifest.webmanifest", "/icon.png"]).catch(() => {}))); });
 
 // 离线缓存：页面和聊天记录“先联网，连不上用缓存”；实时连接、上传、操作类请求不缓存。
