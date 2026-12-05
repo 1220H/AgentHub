@@ -29,7 +29,7 @@ import webpush
 import urllib.request
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-VERSION = "3.3.0"
+VERSION = "3.4.0"
 IS_WIN = os.name == "nt"
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("AGENTHUB_DATA") or os.path.join(APP_DIR, "data")
@@ -384,7 +384,7 @@ _dirty = set()
 
 def public_task(t, full=False):
     keys = ["id", "title", "kind", "agent", "model", "effort", "project", "cwd", "mode", "status",
-            "created", "updated", "session_id", "turns", "pending", "group", "parent"]
+            "created", "updated", "session_id", "turns", "pending", "group", "parent", "imported"]
     d = {k: t.get(k) for k in keys}
     if t.get("flow"):
         d["agent"] = "multi"
@@ -697,6 +697,20 @@ def self_update_bytes(data, backup=True):
         with open(dst + ".new", "wb") as f:
             f.write(z.read(n))
         os.replace(dst + ".new", dst)
+    # 浏览器同步扩展：放到安装目录的 extension 文件夹（扩展会自己发现新版本并重新加载）
+    ext_src = root + "extension/"
+    for n in names:
+        if n.startswith(ext_src) and not n.endswith("/"):
+            rel = n[len(ext_src):]
+            if ".." in rel.split("/"):
+                continue
+            dst = os.path.join(os.path.dirname(APP_DIR), "extension", *rel.split("/"))
+            try:
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                with open(dst, "wb") as f:
+                    f.write(z.read(n))
+            except Exception as e:
+                log("更新扩展文件失败", n, e)
     # 也更新安装包里的 .bat / .ps1 到 data 旁边，方便以后在电脑上用
     for n in names:
         if n.startswith(root) and not n.startswith(src) and not n.endswith("/") and "/" not in n[len(root):]:
@@ -1975,6 +1989,8 @@ def start_turn(t, prompt, mode=None, images=(), files=(), shown=None, agent=None
         ensure_sessions(t)
         t["status"] = "starting"
         t.pop("_stop", None)
+    if t.get("cwd"):
+        os.makedirs(t["cwd"], exist_ok=True)
     if agent and agent in ("claude", "codex", "agy") and agent != t["agent"]:
         if agent not in installed_agents():
             set_status(t, "idle")
@@ -2002,6 +2018,9 @@ def prepare_turn(t, prompt, images, files, upto):
     if missed:
         if resume:
             prompt = "（你不在的时候，对话里多了这些内容：\n%s\n）\n\n%s" % (missed, prompt)
+        elif t.get("imported"):
+            src = SYNC_SRC.get(t["imported"].get("src"), {}).get("name", "网页")
+            prompt = "下面是我之前在 %s 网页版上的一段对话记录，请接着这个上下文继续：\n<之前的对话>\n%s\n</之前的对话>\n\n%s" % (src, missed, prompt)
         else:
             prompt = "下面是这个对话之前的记录（之前由别的助手回答），请接着这个上下文继续：\n<之前的对话>\n%s\n</之前的对话>\n\n%s" % (missed, prompt)
     full, paths = shape_prompt(t, prompt, resume, images, files)
@@ -3575,6 +3594,155 @@ def update_loop():
         time.sleep(max(1, upd_cfg()["check_hours"]) * 3600)
 
 
+# ---------------------------------------------------------------- 同步 Claude / ChatGPT 网页聊天记录（Edge 扩展发过来）
+
+SYNC_SRC = {"claude": {"name": "Claude", "agent": "claude"}, "chatgpt": {"name": "ChatGPT", "agent": "codex"}}
+EXT_DIR = os.path.join(os.path.dirname(APP_DIR), "extension")
+
+
+def ext_version():
+    try:
+        with open(os.path.join(EXT_DIR, "manifest.json"), encoding="utf-8") as f:
+            return json.load(f).get("version", "")
+    except Exception:
+        return ""
+
+
+def find_imported(src, ext_id):
+    with LOCK:
+        for t in TASKS.values():
+            im = t.get("imported")
+            if im and im.get("src") == src and im.get("id") == ext_id:
+                return t
+    return None
+
+
+def build_import_events(src, msgs, agent):
+    evs = []
+    for m in msgs:
+        text = str(m.get("text") or "").strip()
+        if not text:
+            continue
+        ts = float(m.get("t") or 0) or time.time()
+        if m.get("role") == "user":
+            evs.append({"kind": "user", "text": text, "t": ts, "imp": 1})
+        else:
+            evs.append({"kind": "text", "text": text, "t": ts, "agent": agent, "imp": 1, "src_name": SYNC_SRC[src]["name"]})
+    return evs
+
+
+def import_conv(src, c):
+    if src not in SYNC_SRC:
+        raise ValueError("未知来源")
+    ext_id = str(c.get("id") or "")[:80]
+    if not ext_id:
+        return "skip"
+    agent = SYNC_SRC[src]["agent"]
+    evs = build_import_events(src, c.get("messages") or [], agent)
+    if not evs:
+        return "empty"
+    title = (str(c.get("title") or "").strip() or evs[0]["text"][:40])[:80]
+    upd = float(c.get("updated") or 0) or evs[-1]["t"]
+    meta = {"src": src, "id": ext_id, "url": str(c.get("url") or "")[:300], "project": str(c.get("project") or "")[:80],
+            "src_updated": upd}
+    t = find_imported(src, ext_id)
+    with LOCK:
+        if t:
+            if t["imported"].get("src_updated") == upd and t.get("import_n") == len(evs):
+                return "same"
+            local = t["events"][t.get("import_n", len(t["events"])):]
+            events = evs + local
+            for i, ev in enumerate(events):
+                ev["i"] = i
+            t["events"] = events
+            t["_refidx"] = {ev["ref"]: ev["i"] for ev in events if ev.get("ref") is not None}
+            t["import_n"] = len(evs)
+            t["imported"] = meta
+            if not t.get("renamed"):
+                t["title"] = title
+            t["updated"] = max(upd, t["updated"] if local else 0)
+            res = "updated"
+        else:
+            tid = "im" + time.strftime("%m%d%H%M%S") + "-" + uuid.uuid4().hex[:4]
+            for i, ev in enumerate(evs):
+                ev["i"] = i
+            t = {"id": tid, "title": title, "kind": "chat", "agent": agent, "model": "", "effort": "", "project": "聊天",
+                 "cwd": os.path.join(chat_dir(), tid), "mode": "plan", "status": "done",
+                 "created": float(c.get("created") or evs[0]["t"]), "updated": upd, "session_id": "", "turns": 0, "pending": 0,
+                 "always_allow": [], "events": evs, "_refidx": {}, "imported": meta, "import_n": len(evs)}
+            TASKS[tid] = t
+            res = "new"
+        mark_dirty(t)
+    broadcast({"type": "task", "task": public_task(t)})
+    return res
+
+
+def sync_state():
+    return CFG.setdefault("sync_state", {})
+
+
+def sync_report(body):
+    src = body.get("source")
+    if src not in SYNC_SRC:
+        raise ValueError("未知来源")
+    st = sync_state().setdefault(src, {"fails": 0})
+    now = time.time()
+    st["seen"] = now
+    st["ext_version"] = str(body.get("ext_version") or "")[:20]
+    if body.get("ok"):
+        if st.get("alerted"):
+            notify_async("✅ %s 记录同步恢复了" % SYNC_SRC[src]["name"], "又能自动同步了。", force=True)
+        st.update({"ok": now, "fails": 0, "error": "", "alerted": False, "stats": body.get("stats") or {}})
+    elif body.get("skipped"):
+        st["note"] = str(body.get("note") or "")[:200]
+    else:
+        st["fails"] = st.get("fails", 0) + 1
+        st["error"] = str(body.get("error") or "未知错误")[:400]
+        st["error_kind"] = str(body.get("kind") or "")[:30]
+        st["fail_t"] = now
+        if st["fails"] >= 2 and not st.get("alerted"):
+            st["alerted"] = True
+            why = {"login": "需要在宿舍电脑的 Edge 里重新登录 %s" % SYNC_SRC[src]["name"],
+                   "changed": "网页改版了，同步扩展要更新（截图发给 Claude 做新版）",
+                   "config": st["error"][:120], "hub": st["error"][:120]}.get(st["error_kind"], st["error"][:120])
+            notify_async("⚠️ %s 记录同步失效了" % SYNC_SRC[src]["name"], why, force=True)
+    save_config()
+    return {"ok": True}
+
+
+def sync_watchdog():
+    """扩展很久没报到（Edge 关了 / 扩展被禁用），也提醒一下。"""
+    while True:
+        time.sleep(600)
+        now = time.time()
+        changed = False
+        for src, st in list(sync_state().items()):
+            if src not in SYNC_SRC or not st.get("seen") or not (CFG.get("sync") or {}).get(src, True):
+                continue
+            if now - st["seen"] > 3 * 3600 and not st.get("alerted"):
+                st["alerted"] = True
+                st["error"] = "超过 3 小时没收到同步扩展的消息（宿舍电脑的 Edge 可能关了，或扩展被停用）"
+                st["error_kind"] = "offline"
+                notify_async("⚠️ %s 记录同步停了" % SYNC_SRC[src]["name"], "宿舍电脑上的 Edge 可能关了，或者同步扩展被停用了。", force=True)
+                changed = True
+        if changed:
+            save_config()
+
+
+def sync_status():
+    cfg = CFG.get("sync") or {}
+    counts = {}
+    with LOCK:
+        for t in TASKS.values():
+            im = t.get("imported")
+            if im:
+                counts[im["src"]] = counts.get(im["src"], 0) + 1
+    return {"state": sync_state(), "counts": counts, "ext_version": ext_version(), "ext_dir": EXT_DIR,
+            "settings": {"claude": cfg.get("claude", True), "chatgpt": cfg.get("chatgpt", True),
+                         "chatgpt_projects": cfg.get("chatgpt_projects", ["UEA", "UEA2"]),
+                         "interval_min": cfg.get("interval_min", 30)}}
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "AgentHub/" + VERSION
 
@@ -3686,6 +3854,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.preview(path)
         if not path.startswith("/api/"):
             return self.send_json({"error": "not found"}, 404)
+        if path == "/api/ext/pair":
+            # 只给同一台电脑上的浏览器扩展（不经过 tailscale 转发、来源是扩展）
+            origin = self.headers.get("Origin") or ""
+            if self.is_local() and not self.headers.get("X-Forwarded-For") and not self.headers.get("Tailscale-User-Login") \
+                    and origin.startswith(("chrome-extension://", "extension://")):
+                return self.send_json({"token": CFG["token"], "version": VERSION, "ext_version": ext_version(),
+                                       "settings": sync_status()["settings"]})
+            return self.send_json({"error": "只允许本机的同步扩展"}, 403)
         if not self.authed(qs):
             return self.send_json({"error": "口令不对"}, 401)
         if path == "/api/stream":
@@ -3779,6 +3955,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(public_task(t, full=True))
         if path == "/api/storage":
             return self.send_json(storage_report())
+        if path == "/api/sync":
+            return self.send_json(sync_status())
         if path == "/api/update":
             return self.send_json(check_update() if (qs.get("check") or ["0"])[0] == "1" else update_status())
         if path == "/api/schedules":
@@ -3884,6 +4062,30 @@ class Handler(BaseHTTPRequestHandler):
                 if r != "ok":
                     raise ValueError(r)
                 return self.send_json({"ok": True})
+            if path == "/api/import":
+                src = body.get("source")
+                res = {}
+                for c in (body.get("convs") or [])[:50]:
+                    try:
+                        r = import_conv(src, c)
+                    except Exception as e:
+                        log("导入出错", e)
+                        r = "error"
+                    res[r] = res.get(r, 0) + 1
+                return self.send_json({"ok": True, "result": res})
+            if path == "/api/import/status":
+                return self.send_json(sync_report(body))
+            if path == "/api/sync/config":
+                c = CFG.setdefault("sync", {})
+                for k in ("claude", "chatgpt"):
+                    if k in body:
+                        c[k] = bool(body[k])
+                if isinstance(body.get("chatgpt_projects"), list):
+                    c["chatgpt_projects"] = [str(x).strip()[:200] for x in body["chatgpt_projects"] if str(x).strip()][:20]
+                if body.get("interval_min"):
+                    c["interval_min"] = max(10, min(360, int(body["interval_min"])))
+                save_config()
+                return self.send_json(sync_status())
             if path == "/api/update/install":
                 return self.send_json(install_from_github())
             if path == "/api/update/rollback":
@@ -4035,6 +4237,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not title:
                         raise ValueError("名字不能为空")
                     t["title"] = title
+                    t["renamed"] = True
                     set_status(t, t["status"])
                     return self.send_json(public_task(t))
                 if action == "stop":
@@ -4101,6 +4304,7 @@ def main():
     threading.Thread(target=cleanup_old_logs, daemon=True).start()
     threading.Thread(target=auto_migrate, daemon=True).start()
     threading.Thread(target=update_loop, daemon=True).start()
+    threading.Thread(target=sync_watchdog, daemon=True).start()
     srv = None
     for attempt in range(30):
         try:

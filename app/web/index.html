@@ -469,7 +469,13 @@ function renderList(){
     if(ps.length){h+=`<div class="grp">项目</div>`;
       for(const p of ps){const n=items.filter(t=>t.kind!=="chat"&&t.project===p.name).length;
         h+=`<button class="it" data-p="${esc(p.name)}"><span class="ic">📁</span><span class="tx"><b>${esc(p.name)}</b></span><span class="cnt">${n?n+" 个对话":""}</span></button>`;}}}
-  if(S.q)items=items.filter(t=>(t.title+" "+t.project).toLowerCase().includes(S.q));
+  if(!S.q){const im=items.filter(t=>t.imported);
+    if(im.length){const groups={};for(const t of im){const k=t.imported.src+"|"+(t.imported.src==="chatgpt"?(t.imported.project||""):"");(groups[k]=groups[k]||[]).push(t);}
+      h+=`<div class="grp">网页记录</div>`;
+      for(const [k,arr] of Object.entries(groups).sort()){const [src,pj]=k.split("|");
+        h+=`<button class="it" data-im="${esc(k)}"><span class="ic">📚</span><span class="tx"><b>${src==="claude"?"Claude":"ChatGPT"}${pj?" · "+esc(pj):""}</b></span><span class="cnt">${arr.length} 个对话</span></button>`;}}
+    items=items.filter(t=>!t.imported||t.turns>0);}
+  if(S.q)items=items.filter(t=>(t.title+" "+t.project+" "+(t.imported?t.imported.project||"":"")).toLowerCase().includes(S.q));
   if(!items.length&&!h&&!(S.q&&S.sres&&S.sres.length)){L.innerHTML=`<div class="grp" style="text-align:center;font-weight:400">${S.q?"没有找到":"还没有对话"}</div>`;return;}
   let g="";const seenG=new Set();
   for(const t of items){if(t.group){if(seenG.has(t.group))continue;seenG.add(t.group);}
@@ -487,6 +493,13 @@ function renderList(){
     if(el){el.scrollIntoView({block:"center"});el.classList.add("flash");setTimeout(()=>el.classList.remove("flash"),1700);}});
   L.querySelectorAll(".it[data-id]").forEach(b=>{b.onclick=()=>{closeDrawer();openConv(b.dataset.id);};onLong(b,()=>{const t=S.tasks.get(b.dataset.id);if(t)convMenu(t);});});
   L.querySelectorAll(".it[data-p]").forEach(b=>{b.onclick=()=>projectSheet(b.dataset.p);onLong(b,()=>projectSheet(b.dataset.p));});
+  L.querySelectorAll(".it[data-im]").forEach(b=>b.onclick=()=>importedSheet(b.dataset.im));
+}
+function importedSheet(k){
+  const [src,pj]=k.split("|");const arr=[...S.tasks.values()].filter(t=>t.imported&&t.imported.src===src&&(src!=="chatgpt"||(t.imported.project||"")===pj)).sort((a,b)=>b.updated-a.updated);
+  openSheet(`<h3>📚 ${src==="claude"?"Claude":"ChatGPT"}${pj?" · "+esc(pj):""}</h3><div class="crumb">从网页自动同步过来的 ${arr.length} 个对话。点开可以看，也可以接着聊。</div>
+    ${arr.map(t=>`<button class="opt" data-o="${esc(t.id)}"><span class="ic">${t.turns>0?"💬":"📄"}</span><span class="tx"><b>${esc(t.title)}</b><small>${dayGroup(t.updated)}${t.imported.project&&src==="claude"?" · "+esc(t.imported.project):""}</small></span></button>`).join("")}`,
+  s=>s.querySelectorAll("[data-o]").forEach(b=>b.onclick=()=>{closeSheet();closeDrawer();openConv(b.dataset.o);}));
 }
 function startInProject(name){S.draft.kind="work";S.draft.project=name;store.set("d_kind","work");store.set("d_project",name);closeSheet();closeDrawer();newChat();}
 async function newProject(after){
@@ -787,12 +800,13 @@ function settingsSheet(){
     <button class="pbtn sec2" id="voi">🎤 语音输入</button>
     <button class="pbtn sec2" id="sch">⏰ 定时任务</button>
     <button class="pbtn sec2" id="stg">💾 存储位置（C 盘 / E 盘）</button>
+    <button class="pbtn sec2" id="syn">🔄 网页记录同步（Claude / ChatGPT）</button>
     <button class="pbtn sec2" id="sir">🎙 Siri 与快捷指令（含分享菜单）</button>
     <button class="pbtn sec2" id="mem">🧠 记忆（关于我）</button>
     <button class="pbtn sec2" id="ntf">🔔 推送通知</button>
     <button class="pbtn sec2" id="rs">重新检测 Claude / Codex / Gemini</button>
     <button class="pbtn sec2" id="up">⬆️ 检查更新${S.upd&&S.upd.has_new?` <span class="newdot">v${esc(S.upd.latest)}</span>`:""}</button><button class="pbtn sec2" id="lo" style="color:var(--red)">退出（清除这台手机上的口令）</button>`,
-  s=>{$("#up").onclick=()=>updateSheet(true);$("#mem").onclick=()=>memorySheet("");$("#ntf").onclick=notifySheet;$("#hts").onclick=httpsSheet;$("#voi").onclick=voiceSheet;$("#sch").onclick=schedSheet;$("#stg").onclick=storageSheet;$("#sir").onclick=siriSheet;
+  s=>{$("#up").onclick=()=>updateSheet(true);$("#mem").onclick=()=>memorySheet("");$("#ntf").onclick=notifySheet;$("#hts").onclick=httpsSheet;$("#voi").onclick=voiceSheet;$("#sch").onclick=schedSheet;$("#stg").onclick=storageSheet;$("#syn").onclick=syncSheet;$("#sir").onclick=siriSheet;
      $("#rs").onclick=async()=>{try{await api("/api/rescan","POST",{});await loadInfo();settingsSheet();toast("检测完成");}catch(e){toast(e.message);}};
      $("#lo").onclick=()=>{try{localStorage.removeItem("ah_token");}catch(e){}TOKEN="";closeSheet();showLogin();};});
 }
@@ -963,6 +977,8 @@ function renderMsgs(){
   let top="";
   if(S.cur.group){const g=[...S.tasks.values()].filter(x=>x.group===S.cur.group).sort((a,b)=>AGENTS.indexOf(a.agent)-AGENTS.indexOf(b.agent));
     top+=`<div class="gtabs">${g.map(x=>`<button class="${x.id===S.cur.id?"on":""}" data-link="${esc(x.id)}"><span class="lv ${x.status}"></span>${AG[x.agent]}</button>`).join("")}</div>`;}
+  if(S.cur.imported){const im=S.cur.imported;const nm=im.src==="claude"?"Claude":"ChatGPT";
+    top+=`<div class="linkinfo">📚 从 ${nm} 网页同步${im.project?" · "+esc(im.project):""}${im.url?` · <a href="${esc(im.url)}" target="_blank" rel="noopener">打开原对话</a>`:""}<br><small>在这里接着聊会由 ${im.src==="claude"?"Claude Code":"Codex"} 回答（带着上面的记录），不会出现在 ${nm} App 里。</small></div>`;}
   if(S.cur.parent&&S.tasks.has(S.cur.parent))top+=`<a class="linkinfo" href="javascript:void 0" data-link="${esc(S.cur.parent)}">← 接手自「${esc(S.tasks.get(S.cur.parent).title)}」</a>`;
   M.innerHTML=top+`<div id="evs"></div><div id="typing" class="hidden"><i></i><i></i><i></i></div>`;
   for(const ev of S.cur.events)upsert(ev,false);
@@ -1329,6 +1345,35 @@ async function storageSheet(){
     try{const m=await api("/api/storage/migrate","POST",{});const bad=m.results.filter(x=>!x.ok);
       toast(bad.length?bad.length+" 项没搬成，看下面的说明":(m.restart?"搬好了，AgentHub 正在重启…":"搬好了"),4000);
       setTimeout(storageSheet,m.restart?12000:300);}catch(e){toast(e.message);$("#mig").disabled=false;$("#mig").textContent="把能搬的都搬到 E 盘";}};});
+}
+
+// ================= 网页记录同步 =================
+async function syncSheet(){
+  let r;try{r=await api("/api/sync");}catch(e){return toast(e.message);}
+  const st=r.state||{},cfg=r.settings,cnt=r.counts||{};
+  const ago=t=>{if(!t)return"";const s=Date.now()/1000-t;return s<90?"刚刚":s<3600?Math.round(s/60)+" 分钟前":s<86400?Math.round(s/3600)+" 小时前":Math.round(s/86400)+" 天前";};
+  const card=(k,nm)=>{const x=st[k]||{};const bad=x.alerted||x.fails>=2;
+    return`<div class="stg"><span class="dr ${!x.seen?"n":bad?"c":"e"}">${!x.seen?"未连接":bad?"失效":"正常"}</span><div><b>${nm} · 已同步 ${cnt[k]||0} 个对话</b>
+      <small>${x.ok?"上次成功："+ago(x.ok):"还没成功同步过"}${x.stats&&x.stats.pending?" · 还有 "+x.stats.pending+" 个排队中":""}</small>
+      ${x.error&&(x.fails||x.alerted)?`<small style="color:var(--red)">${esc(x.error)}</small>`:""}</div></div>`;};
+  openSheet(`<h3>🔄 网页记录同步</h3>
+    <div class="crumb" style="text-align:left">宿舍电脑的 Edge 里装一个小扩展，每 ${cfg.interval_min} 分钟把 Claude 和 ChatGPT 网页里的聊天记录同步过来（只读）。失效时会推送提醒你。</div>
+    ${card("claude","Claude")}${card("chatgpt","ChatGPT")}
+    <label class="sw"><span>同步 Claude 的全部对话</span><input type="checkbox" id="sc" ${cfg.claude?"checked":""}></label>
+    <label class="sw"><span>同步 ChatGPT 指定项目里的对话</span><input type="checkbox" id="sg" ${cfg.chatgpt?"checked":""}></label>
+    <div class="sec">ChatGPT 项目（每行一个，填名字或项目网址）</div><textarea class="memta" id="sgp" style="min-height:60px"></textarea>
+    <button class="pbtn" id="ssv">保存</button>
+    <div class="sec">第一次：在宿舍电脑上装扩展（约 1 分钟）</div>
+    <ol class="steps">
+      <li>在宿舍电脑的 <b>Edge</b> 地址栏打开 <code>edge://extensions</code></li>
+      <li>打开左边的 <b>开发人员模式</b>，点 <b>加载解压缩的扩展</b></li>
+      <li>选这个文件夹：<code>${esc(r.ext_dir)}</code> <button class="lnk" id="cpx">复制路径</button></li>
+      <li>在同一个 Edge 里登录 <b>claude.ai</b> 和 <b>chatgpt.com</b>（登录过就不用）</li>
+      <li>点工具栏上的 AgentHub 图标 → <b>立即同步</b>。第一次对话多会比较久，之后每 ${cfg.interval_min} 分钟自动同步。</li>
+    </ol>
+    <div class="crumb" style="text-align:left">扩展 ${r.ext_version?"v"+esc(r.ext_version):""} 会跟着 AgentHub 的一键更新自动更新。Edge 要一直开着（可以最小化）。</div>`,
+  s=>{$("#sgp").value=(cfg.chatgpt_projects||[]).join("\n");$("#cpx").onclick=()=>copyText(r.ext_dir);
+    $("#ssv").onclick=async()=>{try{await api("/api/sync/config","POST",{claude:$("#sc").checked,chatgpt:$("#sg").checked,chatgpt_projects:$("#sgp").value.split("\n").map(x=>x.trim()).filter(Boolean)});toast("已保存，下次同步生效");}catch(e){toast(e.message);}};});
 }
 
 // ================= 更新 =================

@@ -92,3 +92,13 @@ AgentHub —— 在手机上派任务给宿舍电脑上的 Claude Code / Codex
     原位置留一个“链接”指过去，程序照常能用。每天自动清掉 60 天前的日志和临时文件。
     在 设置 → 💾 存储位置 里能看到每一项在 C 盘还是 E 盘、占多大，没搬成的可以再点一次。
     没搬成通常是因为电脑上开着 Antigravity / Claude 的桌面程序，关掉后再点“把能搬的都搬到 E 盘”。
+
+
+九、v3.4 网页记录同步（Claude / ChatGPT）
+  - 宿舍电脑的 Edge 装一个小扩展（AgentHub 安装文件夹里的 extension 文件夹），
+    每 30 分钟把 claude.ai 的全部对话、chatgpt.com 里 UEA / UEA2 项目的对话同步到 AgentHub。
+  - 安装：Edge 打开 edge://extensions → 开发人员模式 → 加载解压缩的扩展 → 选 extension 文件夹。
+    同一个 Edge 里登录 claude.ai 和 chatgpt.com。详细步骤：手机 设置 → 🔄 网页记录同步。
+  - 同步过来的对话在左边“网页记录”里，可以看、可以搜、可以接着聊（由 Claude Code / Codex 接着回答）。
+  - 失效提醒：连续两次同步失败（网页改版 / 需要重新登录）、或 3 小时没收到扩展消息（Edge 关了），会推送提醒。
+  - 扩展只读你的记录，不发消息、不删除，数据只发往本机 AgentHub。
