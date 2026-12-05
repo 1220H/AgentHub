@@ -29,7 +29,7 @@ import webpush
 import urllib.request
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-VERSION = "3.6.0"
+VERSION = "3.7.0"
 IS_WIN = os.name == "nt"
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("AGENTHUB_DATA") or os.path.join(APP_DIR, "data")
@@ -2376,6 +2376,21 @@ def create_flow(body, prompt):
                 "seen": {}, "limit": max(60, min(600, int(body.get("limit") or 150)))}
         project, cwd, kind = "聊天", chat_dir(), "chat"
         title_pre = ""
+    elif typ == "group":
+        agents = [a for a in (body.get("agents") or inst) if a in inst]
+        if not agents:
+            raise ValueError("群里至少要有一个助手")
+        if body.get("kind") == "work" and body.get("project"):
+            project = body.get("project")
+            cwd = resolve_project(project)
+            if not cwd:
+                raise ValueError("找不到这个项目")
+            kind = "work"
+        else:
+            project, cwd, kind = "聊天", chat_dir(), "chat"
+        flow = {"type": "group", "base_kind": kind, "agents": agents, "seen": {}, "max_hops": 3,
+                "mode": body.get("mode") if body.get("mode") in ("plan", "edits", "full") else ("edits" if kind == "work" else "plan")}
+        title_pre = ""
     else:
         raise ValueError("不认识的联动方式")
     t = new_task(inst[0] if inst else "claude", "", "", project, cwd, "plan", prompt, kind)
@@ -2473,7 +2488,9 @@ def run_flow(t, prompt, images, files):
     before = checkpoint_begin(t) if f["type"] == "pipeline" else ""
     n = lambda a: AGENT_NAMES.get(a, a)
     try:
-        if f["type"] == "pipeline":
+        if f["type"] == "group":
+            ok_all = run_group(t, prompt, images, files)
+        elif f["type"] == "pipeline":
             r = f["roles"]
             inst = installed_agents()
             W, R, T = r["writer"], r["reviewer"], r.get("tester")
@@ -2572,7 +2589,115 @@ def run_flow(t, prompt, images, files):
             set_status(t, "stopped")
         else:
             set_status(t, "done" if ok_all else "error")
-            notify_async(("" if ok_all else "出错：") + ("接力完成" if f["type"] == "pipeline" else "圆桌讨论结束"), t["title"], t["id"])
+            notify_async(("" if ok_all else "出错：") + {"pipeline": "接力完成", "group": "群聊有新回复"}.get(f["type"], "圆桌讨论结束"),
+                         t["title"] + ("\n" + last_text(t) if f["type"] == "group" and last_text(t) else ""), t["id"])
+
+
+# ---------------------------------------------------------------- 群聊：几个助手在同一个对话里，@ 谁谁回答
+
+MENTION_NAMES = {"claude": "claude", "克劳德": "claude", "codex": "codex", "gpt": "codex", "chatgpt": "codex",
+                 "gemini": "agy", "agy": "agy", "antigravity": "agy", "双子": "agy"}
+MENTION_ALL = ("所有人", "大家", "all", "everyone", "全体")
+MENTION_RE = re.compile(r"@\s*([A-Za-z一-鿿]+)")
+
+
+def parse_mentions(text, members, exclude=()):
+    out, everyone = [], False
+    for m in MENTION_RE.finditer(text or ""):
+        w = m.group(1).lower()
+        if any(w.startswith(x) for x in MENTION_ALL):
+            everyone = True
+            continue
+        for k, a in MENTION_NAMES.items():
+            if w.startswith(k) and a in members and a not in exclude and a not in out:
+                out.append(a)
+                break
+    return out, everyone
+
+
+def group_history(t, agent, upto=None, limit=16000):
+    """给 agent 看它没看过的群消息（它从没发过言就给全部）。"""
+    f = t["flow"]
+    start = f["seen"].get(agent, 0) if (t.get("sessions") or {}).get(agent) else 0
+    lines = []
+    with LOCK:
+        evs = t["events"][start:upto]
+    for ev in evs:
+        if ev.get("hidden") or ev.get("sub"):
+            continue
+        if ev.get("kind") == "user":
+            lines.append("【我】" + str(ev.get("text") or ""))
+        elif ev.get("kind") == "text":
+            lines.append("【%s】%s" % (AGENT_NAMES.get(ev.get("agent"), "?"), MEMORY_MARK.sub("", str(ev.get("text") or "")).strip()))
+    out = "\n\n".join(lines)
+    return ("…（更早的省略）\n" + out[-limit:]) if len(out) > limit else out
+
+
+def group_prompt(t, agent, resumed, ask=""):
+    f = t["flow"]
+    names = "、".join(AGENT_NAMES[a] for a in f["agents"])
+    others = "、".join("@" + AGENT_NAMES[a] for a in f["agents"] if a != agent)
+    hist = group_history(t, agent)
+    rules = ("你是群里的 %s。只代表你自己发言，不要替别人回答，也不要复述别人说过的话；回答简洁具体。"
+             % AGENT_NAMES[agent])
+    if others:
+        rules += "需要别的成员帮忙时（比如检查、测试、补充），在回复最后单独一行写 @名字 和具体请求，一次最多点一个人；不需要就别 @。可以 @ 的成员：%s。" % others
+    if t.get("kind") == "work":
+        rules += "这是一个项目文件夹，需要时可以直接查看和修改文件。"
+    if resumed:
+        return "（群聊新消息）\n%s\n\n%s%s" % (hist, ("现在轮到你：" + ask + "\n") if ask else "", "（规则同前：" + rules + "）")
+    return ("我们在一个群聊里，成员有：我（用户）、%s。\n%s\n\n到目前为止的群消息：\n%s\n\n%s请你回复。"
+            % (names, rules, hist, ("现在轮到你：" + ask + "\n") if ask else ""))
+
+
+def run_group(t, prompt, images, files):
+    f = t["flow"]
+    members = [a for a in f["agents"] if a in installed_agents()]
+    named, everyone = parse_mentions(prompt, members)
+    if everyone:   # @所有人：额度用完的直接跳过，不找人顶替（免得同一个人说两遍）
+        skip = [a for a in members if is_exhausted(a)] if CFG.get("auto_failover", True) else []
+        if skip and len(skip) < len(members):
+            emit(t, {"kind": "info", "text": "额度用完了，这次跳过：" + "、".join(AGENT_NAMES[a] for a in skip)})
+        queue = [(a, "") for a in members if a not in skip] or [(a, "") for a in members]
+    elif named:
+        queue = [(a, "") for a in named]
+    else:
+        avail = [a for a in members if not is_exhausted(a)] or members
+        last = next((ev.get("agent") for ev in reversed(t["events"]) if ev.get("kind") == "text" and ev.get("agent") in avail), None)
+        queue = [(last or richest(avail), "")]      # 没 @ 人：接着刚才说话的那位（没有就选额度最多的）
+    hops, ok_all, first = 0, True, True
+    while queue:
+        if t.get("_stop"):
+            break
+        agent, ask = queue.pop(0)
+        if CFG.get("auto_failover", True) and is_exhausted(agent):
+            alt = next((a for a in members if not is_exhausted(a) and a != agent), None)
+            emit(t, {"kind": "info", "text": "%s 额度用完了（%s 恢复）%s" % (
+                AGENT_NAMES[agent], fmt_until(exhausted_until(agent)), "，这次由 %s 回答" % AGENT_NAMES[alt] if alt else "")})
+            if not alt:
+                ok_all = False
+                break
+            agent = alt
+        ok, said, used = run_step(t, agent, lambda ag, resumed, _ask=ask: group_prompt(t, ag, resumed, _ask),
+                                  f["base_kind"], f.get("mode", "plan"), "{who}",
+                                  images=images if first else (), files=files if first else (), substitute=not everyone)
+        first = False
+        ok_all &= ok
+        with LOCK:
+            f["seen"][used] = len(t["events"])
+        if not ok or not said:
+            continue
+        nxt, _ = parse_mentions(said, members, exclude=(used,))
+        if nxt and hops < f.get("max_hops", 3):
+            hops += 1
+            tail = said[said.rfind("@"):][:300]
+            for a in nxt[:1]:
+                if a not in [q[0] for q in queue]:
+                    queue.append((a, "%s 找你：%s" % (AGENT_NAMES[used], tail)))
+        elif nxt:
+            emit(t, {"kind": "info", "text": "助手之间已经连续交接 %d 次，先停下来等你发话" % hops})
+    mark_dirty(t)
+    return ok_all
 
 
 def search_tasks(q, limit=60):
