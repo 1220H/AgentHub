@@ -29,7 +29,7 @@ import webpush
 import urllib.request
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-VERSION = "3.4.5"
+VERSION = "3.5.0"
 IS_WIN = os.name == "nt"
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("AGENTHUB_DATA") or os.path.join(APP_DIR, "data")
@@ -382,10 +382,14 @@ CLIENTS = set()     # SSE 队列
 _dirty = set()
 
 
+LEAD_EMOJI = re.compile("^[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\u2300-\u23FF\uFE0F\\s]+")
+
+
 def public_task(t, full=False):
     keys = ["id", "title", "kind", "agent", "model", "effort", "project", "cwd", "mode", "status",
             "created", "updated", "session_id", "turns", "pending", "group", "parent", "imported"]
     d = {k: t.get(k) for k in keys}
+    d["title"] = LEAD_EMOJI.sub("", d.get("title") or "") or d.get("title")
     if t.get("flow"):
         d["agent"] = "multi"
         d["kind"] = t["flow"].get("base_kind", "chat")
@@ -2054,7 +2058,7 @@ def run_agent_turn(t):
                     emit(t, {"kind": "info", "text": "所有助手的额度都用完了，等额度恢复后再试。"})
                 break
             req["tried"].append(nxt)
-            switch_agent(t, nxt, "⚠️ %s 额度用完了，自动换成 %s 继续" % (AGENT_NAMES[ag], AGENT_NAMES[nxt]))
+            switch_agent(t, nxt, "%s 额度用完了，自动换成 %s 继续" % (AGENT_NAMES[ag], AGENT_NAMES[nxt]))
     finally:
         checkpoint_end(t, before)
         if t.get("_stop"):
@@ -2062,7 +2066,7 @@ def run_agent_turn(t):
             set_status(t, "stopped")
         else:
             set_status(t, "done" if ok else "error")
-            notify_async(("✅ " if ok else "⚠️ ") + AGENT_NAMES.get(t["agent"], t["agent"]) + (" 回复好了" if ok else " 出错了"),
+            notify_async(("" if ok else "") + AGENT_NAMES.get(t["agent"], t["agent"]) + (" 回复好了" if ok else " 出错了"),
                          t["title"] + ("\n" + last_text(t) if ok and last_text(t) else ""), t["id"], force=bool(t.pop("force_notify", False)))
 
 
@@ -2173,7 +2177,7 @@ def run_turn(t, cmd, prompt, flow=False):
         return ok
     if not t.get("_stop"):
         ok = t["status"] == "done"
-        notify_async(("✅ " if ok else "⚠️ ") + AGENT_NAMES.get(t["agent"], t["agent"]) + (" 回复好了" if ok else " 出错了"),
+        notify_async(("" if ok else "") + AGENT_NAMES.get(t["agent"], t["agent"]) + (" 回复好了" if ok else " 出错了"),
                      t["title"] + ("\n" + last_text(t) if ok and last_text(t) else ""), t["id"])
     return ok
 
@@ -2274,7 +2278,7 @@ def create_flow(body, prompt):
         flow = {"type": "pipeline", "base_kind": "work", "roles": {"writer": writer, "reviewer": reviewer, "tester": tester},
                 "mode": body.get("mode") if body.get("mode") in ("edits", "full") else "edits"}
         kind = "work"
-        title_pre = "🔁 "
+        title_pre = ""
     elif typ == "roundtable":
         agents = [a for a in (body.get("agents") or inst) if a in inst]
         if len(agents) < 2:
@@ -2284,7 +2288,7 @@ def create_flow(body, prompt):
         flow = {"type": "roundtable", "base_kind": "chat", "agents": agents, "rounds": rounds, "summarizer": summ, "transcript": [],
                 "seen": {}, "limit": max(60, min(600, int(body.get("limit") or 150)))}
         project, cwd, kind = "聊天", chat_dir(), "chat"
-        title_pre = "🗣 "
+        title_pre = ""
     else:
         raise ValueError("不认识的联动方式")
     t = new_task(inst[0] if inst else "claude", "", "", project, cwd, "plan", prompt, kind)
@@ -2363,7 +2367,7 @@ def run_step(t, agent, prompt, kind, mode, label, fresh=False, images=(), files=
         nxt = pick_fallback(agent, tried) if auto else None
         if not nxt:
             return ok, text, agent
-        emit(t, {"kind": "switch", "agent": nxt, "from": agent, "text": "⚠️ %s 额度用完了，这一步自动换成 %s 重做" % (AGENT_NAMES[agent], AGENT_NAMES[nxt])})
+        emit(t, {"kind": "switch", "agent": nxt, "from": agent, "text": "%s 额度用完了，这一步自动换成 %s 重做" % (AGENT_NAMES[agent], AGENT_NAMES[nxt])})
         agent = nxt
 
 
@@ -2481,7 +2485,7 @@ def run_flow(t, prompt, images, files):
             set_status(t, "stopped")
         else:
             set_status(t, "done" if ok_all else "error")
-            notify_async(("✅ " if ok_all else "⚠️ ") + ("接力完成" if f["type"] == "pipeline" else "圆桌讨论结束"), t["title"], t["id"])
+            notify_async(("" if ok_all else "出错：") + ("接力完成" if f["type"] == "pipeline" else "圆桌讨论结束"), t["title"], t["id"])
 
 
 def search_tasks(q, limit=60):
@@ -2605,7 +2609,7 @@ def request_approval(task_id, payload):
     emit(t, {"kind": "approval", "ref": ref, "req": rid, "tool": tool,
              "summary": summarize_tool(tool, inp), "input": trunc(inp, 3000), "status": "pending"})
     set_status(t, "waiting")
-    notify_async("✋ Claude 等你批准", t["title"] + "\n" + summarize_tool(tool, inp)[:100], t["id"])
+    notify_async("Claude 等你批准", t["title"] + "\n" + summarize_tool(tool, inp)[:100], t["id"])
     ok = a["event"].wait(float(CFG.get("approval_timeout_sec", 580)))
     dec = a["decision"] if ok and a["decision"] else {"behavior": "deny", "message": "手机上一直没人批准，已超时拒绝"}
     with LOCK:
@@ -2711,7 +2715,7 @@ def siri_ask(body):
         or t["status"] in ("running", "starting", "waiting")
     if fresh:
         t = new_task(agent, "", "", "聊天", chat_dir(), "plan", text, "chat")
-        t["title"] = "🎙 " + t["title"]
+        t["title"] = "Siri：" + t["title"]
         t["voice"] = True
         CFG["siri_task"] = t["id"]
         save_config()
@@ -2754,7 +2758,7 @@ def share_in(body):
     prompt = "\n\n".join(parts)
     agent = pick_agent_name(body.get("agent"), CFG.get("siri_agent") or "codex")
     t = new_task(agent, "", "", "聊天", chat_dir(), "plan", note or (url or text or "分享的内容")[:60], "chat")
-    t["title"] = "📥 " + t["title"]
+    t["title"] = "分享：" + t["title"]
     t["force_notify"] = True
     start_turn(t, prompt, None, images, files)
     if body.get("wait"):
@@ -3024,7 +3028,7 @@ def git_commit(t, message, push=False):
     if push:
         rc, out = run_git(["push"], cwd, timeout=180)
         log_out.append(("已推送到远程" if rc == 0 else "推送失败：" + trunc(out, 400)))
-    emit(t, {"kind": "info", "text": "📦 " + "；".join(log_out)})
+    emit(t, {"kind": "info", "text": "；".join(log_out)})
     return {"ok": True, "text": "；".join(log_out)}
 
 
@@ -3144,13 +3148,13 @@ def sched_run(s, manual=False):
             t = new_task(s["agent"], "", "", s["project"], cwd, s["mode"], prompt, "work")
         else:
             t = new_task(s["agent"], "", "", "聊天", chat_dir(), "plan", prompt, "chat")
-        t["title"] = "⏰ " + s["name"]
+        t["title"] = "定时：" + s["name"]
     t["force_notify"] = True
     t["schedule"] = s["id"]
     s["task"] = t["id"]
     s["last"] = time.time()
     save_config()
-    start_turn(t, prompt, None, (), (), shown=("⏰ 定时任务「%s」：" % s["name"]) + prompt)
+    start_turn(t, prompt, None, (), (), shown=("定时任务「%s」：" % s["name"]) + prompt)
     return t
 
 
@@ -3173,7 +3177,7 @@ def scheduler_loop():
                 sched_run(s)
             except Exception as e:
                 log("定时任务失败", s.get("name"), e)
-                notify_async("⚠️ 定时任务没能运行", s.get("name", "") + "：" + str(e), force=True)
+                notify_async("定时任务没能运行", s.get("name", "") + "：" + str(e), force=True)
             s["next"] = sched_next(s, now + 1)
             if (s.get("when") or {}).get("type") == "once":
                 s["enabled"] = False
@@ -3196,10 +3200,10 @@ def export_markdown(t):
             continue
         k = ev.get("kind")
         if k == "user":
-            lines += ["## 🙋 我", "", str(ev.get("text") or ""), ""]
+            lines += ["## 我", "", str(ev.get("text") or ""), ""]
         elif k == "text":
             who = AGENT_NAMES.get(ev.get("agent") or t.get("agent0") or t["agent"], "AI")
-            lines += ["## 🤖 " + who, "", MEMORY_MARK.sub("", str(ev.get("text") or "")).strip(), ""]
+            lines += ["## " + who, "", MEMORY_MARK.sub("", str(ev.get("text") or "")).strip(), ""]
         elif k == "step":
             lines += ["---", "**" + str(ev.get("label") or "") + "**", ""]
         elif k == "switch":
@@ -3471,7 +3475,7 @@ def auto_migrate():
     try:
         r = storage_migrate()
         bad = [x for x in r["results"] if not x["ok"]]
-        notify_async("💾 已把 AI 数据搬到 E 盘" if not bad else "💾 搬到 E 盘：%d 项没搬成" % len(bad),
+        notify_async("已把 AI 数据搬到 E 盘" if not bad else "搬到 E 盘：%d 项没搬成" % len(bad),
                      "；".join(x["name"] + ("：" + x["text"] if not x["ok"] else "") for x in r["results"])[:300] +
                      "\n详情：设置 → 存储位置", force=True)
     except Exception as e:
@@ -3587,13 +3591,13 @@ def update_loop():
                             break
                         time.sleep(60)
                     if not busy():
-                        notify_async("⬆️ AgentHub 自动更新到 v" + st["latest"], (st["notes"] or "")[:200], force=True)
+                        notify_async("AgentHub 已自动更新到 v" + st["latest"], (st["notes"] or "")[:200], force=True)
                         time.sleep(3)
                         install_from_github()
                         return
                 elif UPDATE["notified"] != st["latest"]:
                     UPDATE["notified"] = st["latest"]
-                    notify_async("⬆️ AgentHub 有新版本 v" + st["latest"], ((st["notes"] or "") + "\n打开 设置 → 检查更新 → 更新")[:250], force=True)
+                    notify_async("AgentHub 有新版本 v" + st["latest"], ((st["notes"] or "") + "\n打开 设置 → 检查更新 → 更新")[:250], force=True)
         except Exception as e:
             log("检查更新出错", e)
         time.sleep(max(1, upd_cfg()["check_hours"]) * 3600)
@@ -3636,7 +3640,8 @@ def ensure_extension(force=False):
                 f.write(z.read(n))
             n_written += 1
     log("下载了同步扩展", n_written, "个文件到", ext_dir())
-    if n_written and os.path.isdir(OLD_EXT_DIR) and os.path.abspath(OLD_EXT_DIR) != os.path.abspath(ext_dir()):
+    if n_written and os.path.isdir(OLD_EXT_DIR) and os.path.abspath(OLD_EXT_DIR) != os.path.abspath(ext_dir()) \
+            and not os.path.isdir(os.path.join(os.path.dirname(APP_DIR), ".git")):   # 开发用的源码目录不删
         _rmtree(OLD_EXT_DIR)   # 以前放在 C 盘的旧位置，删掉免得选错
     return {"ok": n_written > 0, "dir": ext_dir(), "version": ext_version()}
 
@@ -3735,7 +3740,7 @@ def sync_report(body):
     st["ext_version"] = str(body.get("ext_version") or "")[:20]
     if body.get("ok"):
         if st.get("alerted"):
-            notify_async("✅ %s 记录同步恢复了" % SYNC_SRC[src]["name"], "又能自动同步了。", force=True)
+            notify_async("%s 记录同步恢复了" % SYNC_SRC[src]["name"], "又能自动同步了。", force=True)
         st.update({"ok": now, "fails": 0, "error": "", "alerted": False, "stats": body.get("stats") or {}})
     elif body.get("skipped"):
         st["note"] = str(body.get("note") or "")[:200]
@@ -3749,7 +3754,7 @@ def sync_report(body):
             why = {"login": "需要在宿舍电脑的 Edge 里重新登录 %s" % SYNC_SRC[src]["name"],
                    "changed": "网页改版了，同步扩展要更新（截图发给 Claude 做新版）",
                    "config": st["error"][:120], "hub": st["error"][:120]}.get(st["error_kind"], st["error"][:120])
-            notify_async("⚠️ %s 记录同步失效了" % SYNC_SRC[src]["name"], why, force=True)
+            notify_async("%s 记录同步失效了" % SYNC_SRC[src]["name"], why, force=True)
     save_config()
     return {"ok": True}
 
@@ -3767,7 +3772,7 @@ def sync_watchdog():
                 st["alerted"] = True
                 st["error"] = "超过 3 小时没收到同步扩展的消息（宿舍电脑的 Edge 可能关了，或扩展被停用）"
                 st["error_kind"] = "offline"
-                notify_async("⚠️ %s 记录同步停了" % SYNC_SRC[src]["name"], "宿舍电脑上的 Edge 可能关了，或者同步扩展被停用了。", force=True)
+                notify_async("%s 记录同步停了" % SYNC_SRC[src]["name"], "宿舍电脑上的 Edge 可能关了，或者同步扩展被停用了。", force=True)
                 changed = True
         if changed:
             save_config()
@@ -4103,7 +4108,7 @@ class Handler(BaseHTTPRequestHandler):
                 save_config()
                 return self.send_json({"ok": True})
             if path == "/api/notify/test":
-                r = send_notify("🔔 AgentHub 测试通知", "能收到这条，说明通知设置好了。", "", force=True)
+                r = send_notify("AgentHub 测试通知", "能收到这条，说明通知设置好了。", "", force=True)
                 if r != "ok":
                     raise ValueError(r)
                 return self.send_json({"ok": True})
@@ -4236,7 +4241,7 @@ class Handler(BaseHTTPRequestHandler):
                 t = new_task(agent, safe_arg(body.get("model")), safe_arg(body.get("effort")),
                              project, cwd, mode, prompt, kind)
                 if body.get("voice"):
-                    t["title"] = "🎙 " + t["title"]
+                    t["title"] = "Siri：" + t["title"]
                     start_turn(t, VOICE_HINT + prompt, None, body.get("images") or [], body.get("files") or [], shown=prompt)
                 else:
                     start_turn(t, prompt, None, body.get("images") or [], body.get("files") or [])

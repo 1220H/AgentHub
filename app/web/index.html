@@ -156,7 +156,18 @@ details.th .in{white-space:pre-wrap;border-left:2px solid var(--line);padding:2p
 .memta{width:100%;min-height:42vh;border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:11px 12px;outline:0;resize:vertical;line-height:1.5}
 .it{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:9px 8px;border-radius:12px}
 .it:active,.it.on{background:var(--soft)}
-.it .ic{font-size:16px;width:20px;text-align:center;flex:none}
+.it .ic{width:22px;height:22px;flex:none;color:var(--mute);display:grid;place-items:center}
+.sf{display:inline-grid;place-items:center;width:1.15em;height:1.15em;vertical-align:-.2em;flex:none}
+.sf svg,.ic svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.ic .sf{width:100%;height:100%}
+.grpl{background:var(--card,var(--panel));border:1px solid var(--line);border-radius:14px;overflow:hidden;margin:10px 0}
+.grpl .row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:11px 14px;background:none;border:0;color:inherit;font:inherit;font-size:15.5px}
+.grpl .row+.row{border-top:1px solid var(--line)}
+.grpl .row .tile{width:29px;height:29px;border-radius:8px;display:grid;place-items:center;color:#fff;flex:none}
+.grpl .row .tile .sf{width:18px;height:18px}.grpl .row .tile svg{stroke-width:2}
+.grpl .row .lb{flex:1;min-width:0}.grpl .row .lb small{display:block;color:var(--faint);font-size:12.5px;margin-top:1px}
+.grpl .row .vv{color:var(--faint);font-size:14px}.grpl .row .ch{width:14px;height:14px;color:var(--faint);flex:none}
+.grpl .row.danger{color:var(--red);justify-content:center}
 .it .tx{flex:1;min-width:0}
 .it .tx b{display:block;font-weight:500;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .it .tx small{display:block;font-size:12px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -187,7 +198,8 @@ details.th .in{white-space:pre-wrap;border-left:2px solid var(--line);padding:2p
 .opt:active{background:var(--soft)}
 .opt .tx{flex:1;min-width:0} .opt .tx b{display:block;font-weight:500} .opt .tx small{display:block;color:var(--mute);font-size:13px}
 .opt .ck{width:20px;color:var(--accent);font-weight:700;flex:none;text-align:center}
-.opt .ic{font-size:18px;width:24px;text-align:center;flex:none}
+.opt .ic{width:22px;height:22px;flex:none;color:var(--ink);display:grid;place-items:center}
+.opt.danger .ic{color:var(--red)}
 .opt.danger{color:var(--red)}
 .kv{font-size:14px} .kv div{display:flex;justify-content:space-between;gap:10px;padding:10px 2px;border-bottom:1px solid var(--line)}
 .kv div span:last-child{color:var(--mute);text-align:right;word-break:break-all;font-family:var(--mono);font-size:12.5px}
@@ -305,8 +317,11 @@ ol.steps{padding-left:20px;font-size:14px;line-height:1.6}ol.steps li{margin:6px
 let TOKEN=(()=>{try{return localStorage.getItem("ah_token")||"";}catch(e){return "";}})();
 const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const MULTI={compare:"⚖️ 三家对比",pipeline:"🔁 接力流水线",roundtable:"🗣 圆桌讨论"};
+const MULTI={compare:"三家对比",pipeline:"接力流水线",roundtable:"圆桌讨论"};
 const store={get(k,d){try{const v=localStorage.getItem("ah_"+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},set(k,v){try{localStorage.setItem("ah_"+k,JSON.stringify(v));}catch(e){}}};
+const SF={gauge:'<svg viewBox="0 0 24 24"><path d="M4.5 16a8 8 0 1 1 15 0"/><path d="m12 13 3.5-4"/><circle cx="12" cy="13.5" r="1"/></svg>',folder:'<svg viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>',bubble:'<svg viewBox="0 0 24 24"><path d="M20.5 11.5c0 4.1-3.8 7.5-8.5 7.5-1.2 0-2.3-.2-3.3-.6L4 19.5l1.3-3.4C4.2 14.8 3.5 13.2 3.5 11.5 3.5 7.4 7.3 4 12 4s8.5 3.4 8.5 7.5z"/></svg>',books:'<svg viewBox="0 0 24 24"><path d="M4.5 4.5h4v15h-4zM8.5 6.5h4v13h-4z"/><path d="m13.6 7.2 3.8-1 3.6 13.1-3.9 1z"/></svg>',gear:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',trash:'<svg viewBox="0 0 24 24"><path d="M4 6.5h16M9.5 6.5V4.5h5v2M6.5 6.5l1 13h9l1-13M10 10.5v6M14 10.5v6"/></svg>',pencil:'<svg viewBox="0 0 24 24"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z"/></svg>',share:'<svg viewBox="0 0 24 24"><path d="M12 3.5v11M8 7.5l4-4 4 4"/><path d="M7 10.5H5.5v9h13v-9H17"/></svg>',printer:'<svg viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H5a1.5 1.5 0 0 1-1.5-1.5v-5A1.5 1.5 0 0 1 5 9h14a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 19 17h-2"/><path d="M7 14h10v6H7z"/></svg>',doc:'<svg viewBox="0 0 24 24"><path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4M9 12h6M9 15.5h6"/></svg>',photo:'<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4.5 4 3.5 2.5-2 4.5 3.5"/></svg>',globe:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z"/></svg>',clip:'<svg viewBox="0 0 24 24"><path d="m20 11-7.6 7.6a4.6 4.6 0 0 1-6.5-6.5L13.5 4.5a3 3 0 0 1 4.3 4.3l-7.6 7.6a1.5 1.5 0 0 1-2.1-2.1l7-7"/></svg>',brain:'<svg viewBox="0 0 24 24"><path d="M12 4.5v15M9 4.5A3 3 0 0 0 6 7.5v.3A3 3 0 0 0 4.5 13a3 3 0 0 0 2 4.3A3 3 0 0 0 12 19.5M15 4.5a3 3 0 0 1 3 3v.3a3 3 0 0 1 1.5 5.2 3 3 0 0 1-2 4.3 3 3 0 0 1-5.5 2.2"/></svg>',clock:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',archive:'<svg viewBox="0 0 24 24"><path d="M3.5 5h17v4h-17zM5 9v10h14V9M10 13h4"/></svg>',arrowup:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 16.5v-9M8.5 11 12 7.5l3.5 3.5"/></svg>',lock:'<svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>',mic:'<svg viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/></svg>',waves:'<svg viewBox="0 0 24 24"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"/></svg>',bell:'<svg viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5h4"/></svg>',drive:'<svg viewBox="0 0 24 24"><rect x="3.5" y="12.5" width="17" height="7" rx="2"/><path d="M5 12.5 7.5 5h9l2.5 7.5M16.5 16h.01"/></svg>',sync:'<svg viewBox="0 0 24 24"><path d="M19.5 9A8 8 0 0 0 5.2 7.2L4 8.5M4.5 15a8 8 0 0 0 14.3 1.8L20 15.5"/><path d="M4 4.5v4h4M20 19.5v-4h-4"/></svg>',compare:'<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="7" height="15" rx="1.5"/><rect x="13.5" y="4.5" width="7" height="15" rx="1.5"/></svg>',relay:'<svg viewBox="0 0 24 24"><path d="M4 12h12M12 8l4 4-4 4"/><circle cx="19" cy="12" r="1.5"/><circle cx="4" cy="12" r="1.5"/></svg>',people:'<svg viewBox="0 0 24 24"><circle cx="8" cy="9" r="2.8"/><circle cx="16" cy="9" r="2.8"/><path d="M3 19c.5-3 2.5-4.5 5-4.5s4.5 1.5 5 4.5M11 19c.5-3 2.5-4.5 5-4.5s4.5 1.5 5 4.5"/></svg>',stop:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/></svg>',check:'<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',circle:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/></svg>',checkc:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg>',play:'<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></svg>',refresh:'<svg viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9"/><path d="M19.5 4.5V9H15"/></svg>',logout:'<svg viewBox="0 0 24 24"><path d="M14 4.5H6v15h8M10 12h10M16.5 8.5 20 12l-3.5 3.5"/></svg>',chev:'<svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg>',branch:'<svg viewBox="0 0 24 24"><circle cx="6.5" cy="6" r="2"/><circle cx="6.5" cy="18" r="2"/><circle cx="17.5" cy="8" r="2"/><path d="M6.5 8v8M17.5 10c0 4-4 4-11 6"/></svg>',copy:'<svg viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5v-3a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 5.5V14A1.5 1.5 0 0 0 6 15.5h2.5"/></svg>',warn:'<svg viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17.2h.01"/></svg>',sparkle:'<svg viewBox="0 0 24 24"><path d="M12 3.5 13.8 9l5.7 1.8-5.7 1.9L12 18.5l-1.8-5.8L4.5 10.8 10.2 9z"/></svg>'};
+
+const I=n=>`<span class="sf">${SF[n]||""}</span>`;
 const ICON={
   menu:'<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg>',
   edit:'<svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
@@ -389,7 +404,7 @@ function md(src){
     if(/^\s*([-*+•]|\d+[.)])\s+/.test(l)){const ordered=/^\s*\d/.test(l);out+=ordered?"<ol>":"<ul>";
       while(i<lines.length&&/^\s*([-*+•]|\d+[.)])\s+/.test(lines[i])){let item=lines[i].replace(/^\s*([-*+•]|\d+[.)])\s+/,"");i++;
         while(i<lines.length&&lines[i].trim()&&/^\s{2,}\S/.test(lines[i])&&!/^\s*([-*+•]|\d+[.)])\s+/.test(lines[i])){item+="\n"+lines[i].trim();i++;}
-        item=item.replace(/^\[( |x)\]\s/i,(mm,x)=>x.trim()?"☑ ":"☐ ");
+        item=item.replace(/^\[( |x)\]\s/i,(mm,x)=>x.trim()?"✓ ":"○ ");
         out+="<li>"+inl(esc(item)).replace(/\n/g,"<br>")+"</li>";}
       out+=ordered?"</ol>":"</ul>";continue;}
     const buf=[];while(i<lines.length&&lines[i].trim()&&!/^\s*(```|#{1,4}\s|>|([-*+•]|\d+[.)])\s+)/.test(lines[i])&&!(lines[i].includes("|")&&i+1<lines.length&&isTableSep(lines[i+1]))){buf.push(lines[i]);i++;}
@@ -417,10 +432,10 @@ function showLogin(){
 // ================= 顶栏 =================
 function renderBar(){
   const t=S.cur;let title="新对话",sub="";
-  if(t){title=t.title;const bits=t.flow?[MULTI[t.flow.type]]:t.group?["三家对比",AG[t.agent]]:[AG[t.agent],MODELNAME(t.model)];if(t.kind==="work")bits.push("📁 "+t.project);
+  if(t){title=t.title;const bits=t.flow?[MULTI[t.flow.type]]:t.group?["三家对比",AG[t.agent]]:[AG[t.agent],MODELNAME(t.model)];if(t.kind==="work")bits.push(t.project);
     if(t.status==="waiting")bits.push("等你批准");else if(LIVE(t.status))bits.push("正在回复…");else if(t.status==="error")bits.push("出错了");else if(t.status==="interrupted")bits.push("被中断");
     sub=bits.join(" · ");}
-  else{const d=S.draft;sub=(d.kind==="chat"?"💬 聊天":"📁 "+(d.project||"选择项目"));}
+  else{const d=S.draft;sub=(d.kind==="chat"?"聊天":(d.project||"选择项目"));}
   $("#bar").innerHTML=`<button class="ib" id="mb" aria-label="对话列表">${ICON.menu}</button>
     <div class="ttl"><b>${esc(title)}</b><small>${esc(sub)}</small></div>
     ${t?`<button class="ib" id="tm" aria-label="更多">${ICON.more}</button>`:""}
@@ -438,8 +453,8 @@ function renderDrawer(){
   if(!d.firstChild){
     d.innerHTML=`<div class="top"><div class="brand"><span>AgentHub<small id="host"></small></span><span class="dot" id="ddot"></span></div>
       <label class="search">${ICON.search}<input id="q" placeholder="搜索对话" autocomplete="off"></label>
-      <button class="newbtn" id="dnew">${ICON.plus}新对话</button><button class="newbtn" id="dnp" style="margin-top:-10px;color:var(--mute)">📁 新建项目</button></div><div id="list"></div>
-      <div class="foot"><button class="opt" id="dq"><span class="ic">◔</span><span class="tx"><b>额度</b><small id="dqs"></small></span></button><button class="opt" id="dset"><span class="ic">⚙︎</span><span class="tx"><b>设置</b></span></button></div>`;
+      <button class="newbtn" id="dnew">${ICON.plus}新对话</button><button class="newbtn" id="dnp" style="margin-top:-10px;color:var(--mute)">${I("folder")} 新建项目</button></div><div id="list"></div>
+      <div class="foot"><button class="opt" id="dq"><span class="ic">${I("gauge")}</span><span class="tx"><b>额度</b><small id="dqs"></small></span></button><button class="opt" id="dset"><span class="ic">${I("gear")}</span><span class="tx"><b>设置</b></span></button></div>`;
     $("#q").oninput=()=>{S.q=$("#q").value.trim().toLowerCase();renderList();clearTimeout(S._sq);
       if(S.q)S._sq=setTimeout(async()=>{const q=S.q;try{const r=await api("/api/search?q="+encodeURIComponent(q));if(q===S.q){S.sres=r.results;renderList();}}catch(e){}},280);else S.sres=null;};
     $("#dnew").onclick=()=>{closeDrawer();S.draft.kind="chat";store.set("d_kind","chat");newChat();};
@@ -472,19 +487,19 @@ function renderList(){
   if(!S.q){const ps=(S.info&&S.info.projects)||[];
     if(ps.length){h+=`<div class="grp">项目</div>`;
       for(const p of ps){const n=items.filter(t=>t.kind!=="chat"&&t.project===p.name).length;
-        h+=`<button class="it" data-p="${esc(p.name)}"><span class="ic">📁</span><span class="tx"><b>${esc(p.name)}</b></span><span class="cnt">${n?n+" 个对话":""}</span></button>`;}}}
+        h+=`<button class="it" data-p="${esc(p.name)}"><span class="ic">${I("folder")}</span><span class="tx"><b>${esc(p.name)}</b></span><span class="cnt">${n?n+" 个对话":""}</span></button>`;}}}
   if(!S.q){const im=items.filter(t=>t.imported);
     if(im.length){const groups={};for(const t of im){const k=t.imported.src+"|"+(t.imported.src==="chatgpt"?(t.imported.project||""):"");(groups[k]=groups[k]||[]).push(t);}
       h+=`<div class="grp">网页记录</div>`;
       for(const [k,arr] of Object.entries(groups).sort()){const [src,pj]=k.split("|");
-        h+=`<button class="it" data-im="${esc(k)}"><span class="ic">📚</span><span class="tx"><b>${src==="claude"?"Claude":"ChatGPT"}${pj?" · "+esc(pj):""}</b></span><span class="cnt">${arr.length} 个对话</span></button>`;}}
+        h+=`<button class="it" data-im="${esc(k)}"><span class="ic">${I("books")}</span><span class="tx"><b>${src==="claude"?"Claude":"ChatGPT"}${pj?" · "+esc(pj):""}</b></span><span class="cnt">${arr.length} 个对话</span></button>`;}}
     items=items.filter(t=>!t.imported||t.turns>0);}
   if(S.q)items=items.filter(t=>(t.title+" "+t.project+" "+(t.imported?t.imported.project||"":"")).toLowerCase().includes(S.q));
   if(!items.length&&!h&&!(S.q&&S.sres&&S.sres.length)){L.innerHTML=`<div class="grp" style="text-align:center;font-weight:400">${S.q?"没有找到":"还没有对话"}</div>`;return;}
   let g="";const seenG=new Set();
   for(const t of items){if(t.group){if(seenG.has(t.group))continue;seenG.add(t.group);}
     const gg=dayGroup(t.updated);if(gg!==g){g=gg;h+=`<div class="grp">${g}</div>`;}
-    const ic=t.group?"⚖️":t.flow?(t.flow.type==="pipeline"?"🔁":"🗣"):t.kind==="chat"?"💬":"📁";
+    const ic=I(t.group?"compare":t.flow?(t.flow.type==="pipeline"?"relay":"people"):t.kind==="chat"?"bubble":"folder");
     const who=t.group?"三家对比":t.flow?(t.flow.type==="pipeline"?"接力流水线":"圆桌讨论"):AG[t.agent];
     const st=t.group?([...S.tasks.values()].filter(x=>x.group===t.group).some(x=>LIVE(x.status))?"running":t.status):t.status;
     h+=`<button class="it ${S.cur&&(S.cur.id===t.id||(t.group&&S.cur.group===t.group))?"on":""}" data-id="${esc(t.id)}"><span class="ic">${ic}</span>
@@ -501,8 +516,8 @@ function renderList(){
 }
 function importedSheet(k){
   const [src,pj]=k.split("|");const arr=[...S.tasks.values()].filter(t=>t.imported&&t.imported.src===src&&(src!=="chatgpt"||(t.imported.project||"")===pj)).sort((a,b)=>b.updated-a.updated);
-  openSheet(`<h3>📚 ${src==="claude"?"Claude":"ChatGPT"}${pj?" · "+esc(pj):""}</h3><div class="crumb">从网页自动同步过来的 ${arr.length} 个对话。点开可以看，也可以接着聊。</div>
-    ${arr.map(t=>`<button class="opt" data-o="${esc(t.id)}"><span class="ic">${t.turns>0?"💬":"📄"}</span><span class="tx"><b>${esc(t.title)}</b><small>${dayGroup(t.updated)}${t.imported.project&&src==="claude"?" · "+esc(t.imported.project):""}</small></span></button>`).join("")}`,
+  openSheet(`<h3>${src==="claude"?"Claude":"ChatGPT"}${pj?" · "+esc(pj):""}</h3><div class="crumb">从网页自动同步过来的 ${arr.length} 个对话。点开可以看，也可以接着聊。</div>
+    ${arr.map(t=>`<button class="opt" data-o="${esc(t.id)}"><span class="ic">${I(t.turns>0?"bubble":"doc")}</span><span class="tx"><b>${esc(t.title)}</b><small>${dayGroup(t.updated)}${t.imported.project&&src==="claude"?" · "+esc(t.imported.project):""}</small></span></button>`).join("")}`,
   s=>s.querySelectorAll("[data-o]").forEach(b=>b.onclick=()=>{closeSheet();closeDrawer();openConv(b.dataset.o);}));
 }
 function startInProject(name){S.draft.kind="work";S.draft.project=name;store.set("d_kind","work");store.set("d_project",name);closeSheet();closeDrawer();newChat();}
@@ -514,13 +529,13 @@ async function newProject(after){
 function projectSheet(name){
   const p=((S.info&&S.info.projects)||[]).find(x=>x.name===name)||{name,path:""};
   const ts=[...S.tasks.values()].filter(t=>t.kind!=="chat"&&t.project===name).sort((a,b)=>b.updated-a.updated);
-  openSheet(`<h3>📁 ${esc(name)}</h3><div style="text-align:center;font-size:12.5px;color:var(--faint);margin:-6px 0 8px;word-break:break-all">${esc(p.path)}</div>
+  openSheet(`<h3>${esc(name)}</h3><div style="text-align:center;font-size:12.5px;color:var(--faint);margin:-6px 0 8px;word-break:break-all">${esc(p.path)}</div>
     <button class="opt" id="pn"><span class="ic">＋</span><span class="tx"><b>在这个项目里新对话</b></span></button>
-    <button class="opt" id="pf"><span class="ic">🗂</span><span class="tx"><b>浏览文件</b><small>看 AI 做出来的东西，代码、图片都能直接打开</small></span></button>
-    <button class="opt" id="pp"><span class="ic">▶︎</span><span class="tx"><b>预览网页</b><small>打开项目里的 index.html</small></span></button>
-    <button class="opt" id="pm"><span class="ic">🧠</span><span class="tx"><b>项目记忆</b><small>写给 AI 的项目说明，每次在这个项目里对话都会读到</small></span></button>
+    <button class="opt" id="pf"><span class="ic">${I("folder")}</span><span class="tx"><b>浏览文件</b><small>看 AI 做出来的东西，代码、图片都能直接打开</small></span></button>
+    <button class="opt" id="pp"><span class="ic">${I("globe")}</span><span class="tx"><b>预览网页</b><small>打开项目里的 index.html</small></span></button>
+    <button class="opt" id="pm"><span class="ic">${I("brain")}</span><span class="tx"><b>项目记忆</b><small>写给 AI 的项目说明，每次在这个项目里对话都会读到</small></span></button>
     <button class="opt" id="pc"><span class="ic">⧉</span><span class="tx"><b>复制文件夹路径</b></span></button>
-    <button class="opt danger" id="pd"><span class="ic">🗑</span><span class="tx"><b>删除项目</b></span></button>
+    <button class="opt danger" id="pd"><span class="ic">${I("trash")}</span><span class="tx"><b>删除项目</b></span></button>
     ${ts.length?`<div class="sec">对话</div>`+ts.map(t=>`<button class="opt" data-t="${esc(t.id)}"><span class="ic">${t.agent==="claude"?"C":t.agent==="codex"?"X":"G"}</span><span class="tx"><b>${esc(t.title)}</b><small>${AG[t.agent]}</small></span></button>`).join(""):""}`,
   s=>{$("#pn").onclick=()=>startInProject(name);$("#pf").onclick=()=>filesSheet(name,"");$("#pp").onclick=()=>previewProject(name);$("#pm").onclick=()=>memorySheet(name);$("#pc").onclick=()=>{copyText(p.path);};
     $("#pd").onclick=()=>deleteProjectSheet(name,ts.length);
@@ -528,8 +543,8 @@ function projectSheet(name){
 }
 function deleteProjectSheet(name,n){
   openSheet(`<h3>删除项目「${esc(name)}」</h3>
-    <button class="opt" id="d1"><span class="ic">🗒</span><span class="tx"><b>只删对话记录</b><small>删掉 ${n} 个对话，电脑上的项目文件夹保留，以后还能在列表里看到它</small></span></button>
-    <button class="opt danger" id="d2"><span class="ic">🗑</span><span class="tx"><b>连文件夹一起删</b><small>对话记录删掉，项目文件夹移到电脑的回收站（还能从回收站找回来）</small></span></button>
+    <button class="opt" id="d1"><span class="ic">${I("doc")}</span><span class="tx"><b>只删对话记录</b><small>删掉 ${n} 个对话，电脑上的项目文件夹保留，以后还能在列表里看到它</small></span></button>
+    <button class="opt danger" id="d2"><span class="ic">${I("trash")}</span><span class="tx"><b>连文件夹一起删</b><small>对话记录删掉，项目文件夹移到电脑的回收站（还能从回收站找回来）</small></span></button>
     <button class="pbtn sec2" id="d0">取消</button>`,
   s=>{$("#d0").onclick=closeSheet;
     const go=async wf=>{if(!confirm(wf?"确定把项目文件夹移到回收站？":"确定删除这个项目的所有对话记录？"))return;
@@ -590,7 +605,7 @@ function modelSheet(){
   if(!locked&&d.multi){
     const roles=store.get("roles",{writer:"auto",reviewer:"auto",tester:""});const rt=store.get("rt",{agents:inst,rounds:1,limit:150});
     const body=d.multi==="compare"?`<div class="crumb" style="text-align:left;margin-top:10px">同一个问题同时发给 ${inst.map(a=>AG[a]).join("、")}，用顶部的标签切换着看，选一个满意的接着聊。每家用它自己上次选的模型。${d.kind==="work"?"在项目里对比时，三家都只看不改，免得互相改乱。":""}</div>`
-      :d.multi==="pipeline"?`<div class="crumb" style="text-align:left;margin-top:10px">${d.kind==="work"&&d.project?"在项目「"+esc(d.project)+"」里":"⚠️ 接力要在项目里进行，发送前请在左下角选一个项目。"}按顺序自动进行：写代码 → 审查（只看改动）→ 有问题才修改 →（可选）测试。「自动」= 谁剩的额度多谁上。</div>
+      :d.multi==="pipeline"?`<div class="crumb" style="text-align:left;margin-top:10px">${d.kind==="work"&&d.project?"在项目「"+esc(d.project)+"」里":"接力要在项目里进行，发送前请在左下角选一个项目。"}按顺序自动进行：写代码 → 审查（只看改动）→ 有问题才修改 →（可选）测试。「自动」= 谁剩的额度多谁上。</div>
          <div class="roles"><div class="row"><span>写代码</span>${roleSeg("writer",roles.writer)}</div><div class="row"><span>审查</span>${roleSeg("reviewer",roles.reviewer)}</div><div class="row"><span>测试</span>${roleSeg("tester",roles.tester||"",true)}</div></div>
          <div class="sec">写代码的权限</div><div class="seg" id="pmode">${[["edits","自动改文件"],["full","全自动"]].map(([v,t])=>`<button data-v="${v}" class="${store.get("pipe_mode","edits")===v?"on":""}">${t}</button>`).join("")}</div>`
       :`<div class="crumb" style="text-align:left;margin-top:10px">几家轮流发言，每家都接着自己的会话、只看新增的发言（省额度），最后由剩余额度最多的那家总结。</div>
@@ -598,7 +613,7 @@ function modelSheet(){
          <div class="sec">讨论几轮</div><div class="seg" id="rtr">${[1,2,3].map(n=>`<button data-v="${n}" class="${rt.rounds===n?"on":""}">${n} 轮</button>`).join("")}</div>
          <div class="sec">每次发言</div><div class="seg" id="rtl">${[[150,"简短（150 字）"],[300,"详细（300 字）"]].map(([v,t])=>`<button data-v="${v}" class="${(rt.limit||150)===v?"on":""}">${t}</button>`).join("")}</div>`;
     return openSheet(`<h3>${MULTI[d.multi]}</h3>${multiSec}${body}<label class="sw"><span>省额度模式<br><small style="color:var(--faint)">${d.multi==="compare"?"每家都用低思考强度回答":"没单独设过思考强度的都用低强度"}</small></span><input type="checkbox" id="eco" ${eco?"checked":""}></label>
-      <div class="crumb" style="text-align:left;margin-top:6px">⚠️ 联动会用到几家的额度；额度用完的那家会自动跳过或由下一家顶上。</div>`,s=>{
+      <div class="crumb" style="text-align:left;margin-top:6px">联动会用到几家的额度；额度用完的那家会自动跳过或由下一家顶上。</div>`,s=>{
       if($("#eco"))$("#eco").onchange=e=>store.set("eco",e.target.checked);
       s.querySelectorAll("#rtl button").forEach(b=>b.onclick=()=>{rt.limit=+b.dataset.v;store.set("rt",rt);modelSheet();});
       s.querySelectorAll("#smu button").forEach(b=>b.onclick=()=>{d.multi=b.dataset.m;store.set("d_multi",d.multi);renderComposer();modelSheet();});
@@ -618,7 +633,7 @@ function modelSheet(){
     ${modes?`<div class="sec">权限</div>${modes.map(([k,t,d])=>`<button class="opt" data-md="${k}"><span class="tx"><b>${t}</b><small>${d}</small></span><span class="ck">${k===c.mode?"✓":""}</span></button>`).join("")}`:""}
     ${locked?`<div class="hint" style="font-size:12.5px;color:var(--faint);margin-top:12px">改动从下一条消息开始生效。</div>
       <div class="sec">换人接着聊</div><div class="crumb" style="text-align:left">就在这个对话里换成另一家，它会自动看到前面的聊天记录。输入框里的内容会作为下一条消息发出。也可以在输入框开头写 @codex、@gemini 或 @claude。</div>
-      ${inst.filter(a=>a!==c.agent).map(a=>`<button class="opt" data-h="${a}"><span class="ab ab-${a}">${AG[a]}</span><span class="tx"><b>换成 ${AG[a]} 接着聊</b>${((S.quota||{}).exhausted||{})[a]?"<small>⛔ 额度用完了</small>":""}</span></button>`).join("")}`:""}`,
+      ${inst.filter(a=>a!==c.agent).map(a=>`<button class="opt" data-h="${a}"><span class="ab ab-${a}">${AG[a]}</span><span class="tx"><b>换成 ${AG[a]} 接着聊</b>${((S.quota||{}).exhausted||{})[a]?"<small>额度用完了</small>":""}</span></button>`).join("")}`:""}`,
   s=>{
     s.querySelectorAll("#sa button").forEach(b=>b.onclick=()=>{S.draft.agent=b.dataset.a;store.set("d_agent",b.dataset.a);renderComposer();renderBar();modelSheet();});
     s.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{let m=b.dataset.m;if(m==="__c"){m=(prompt("模型名称（比如 opus、sonnet，或 Codex 的模型 id）")||"").trim();if(!m)return;}setSetting("model",m);modelSheet();});
@@ -632,9 +647,9 @@ function ctxSheet(){
   if(S.cur){toast(S.cur.kind==="chat"?"这是聊天对话":"这个对话在项目「"+S.cur.project+"」里");return;}
   const ps=(S.info&&S.info.projects)||[];const d=S.draft;
   openSheet(`<h3>在哪里对话</h3>
-    <button class="opt" data-k="chat"><span class="ic">💬</span><span class="tx"><b>聊天</b><small>普通对话，不会动电脑上的文件</small></span><span class="ck">${d.kind==="chat"?"✓":""}</span></button>
+    <button class="opt" data-k="chat"><span class="ic">${I("bubble")}</span><span class="tx"><b>聊天</b><small>普通对话，不会动电脑上的文件</small></span><span class="ck">${d.kind==="chat"?"✓":""}</span></button>
     <div class="sec">项目（让它在电脑上动手做事）</div>
-    ${ps.map(p=>`<button class="opt" data-p="${esc(p.name)}"><span class="ic">📁</span><span class="tx"><b>${esc(p.name)}</b><small>${esc(p.path)}</small></span><span class="ck">${d.kind==="work"&&d.project===p.name?"✓":""}</span></button>`).join("")}
+    ${ps.map(p=>`<button class="opt" data-p="${esc(p.name)}"><span class="ic">${I("folder")}</span><span class="tx"><b>${esc(p.name)}</b><small>${esc(p.path)}</small></span><span class="ck">${d.kind==="work"&&d.project===p.name?"✓":""}</span></button>`).join("")}
     <button class="opt" id="np"><span class="ic">＋</span><span class="tx"><b>新建项目</b><small>也可以输入电脑上已有文件夹的完整路径</small></span></button>`,
   s=>{
     s.querySelector("[data-k]").onclick=()=>{d.kind="chat";store.set("d_kind","chat");closeSheet();renderAll();};
@@ -645,14 +660,14 @@ function ctxSheet(){
 function convMenu(t){
   t=t&&t.id?t:S.cur;
   openSheet(`<h3>${esc(t.title)}</h3>
-    <button class="opt" id="rn"><span class="ic">✎</span><span class="tx"><b>重命名</b></span></button>
-    ${t.kind==="work"?`<button class="opt" id="cf"><span class="ic">🗂</span><span class="tx"><b>浏览项目文件</b></span></button>
-      <button class="opt" id="cv"><span class="ic">▶︎</span><span class="tx"><b>预览网页</b></span></button>
-      <button class="opt" id="cp"><span class="ic">📁</span><span class="tx"><b>复制项目文件夹路径</b><small>${esc(t.cwd)}</small></span></button>`:""}
-    ${t.kind==="work"&&!t.flow?`<button class="opt" id="gc"><span class="ic">📦</span><span class="tx"><b>提交到 git</b><small>把项目里现在的改动提交（可以顺便推送）</small></span></button>`:""}
-    <button class="opt" id="xm"><span class="ic">⇪</span><span class="tx"><b>导出 / 分享 Markdown</b><small>可以存到“文件”或发到微信等</small></span></button>
-    <button class="opt" id="xp"><span class="ic">🖨</span><span class="tx"><b>导出 PDF</b><small>打开排版好的页面 → 分享 → 打印 → 存成 PDF</small></span></button>
-    <button class="opt danger" id="dl"><span class="ic">🗑</span><span class="tx"><b>删除对话</b><small>只删聊天记录，不删项目里的文件</small></span></button>`,
+    <button class="opt" id="rn"><span class="ic">${I("pencil")}</span><span class="tx"><b>重命名</b></span></button>
+    ${t.kind==="work"?`<button class="opt" id="cf"><span class="ic">${I("folder")}</span><span class="tx"><b>浏览项目文件</b></span></button>
+      <button class="opt" id="cv"><span class="ic">${I("globe")}</span><span class="tx"><b>预览网页</b></span></button>
+      <button class="opt" id="cp"><span class="ic">${I("copy")}</span><span class="tx"><b>复制项目文件夹路径</b><small>${esc(t.cwd)}</small></span></button>`:""}
+    ${t.kind==="work"&&!t.flow?`<button class="opt" id="gc"><span class="ic">${I("branch")}</span><span class="tx"><b>提交到 git</b><small>把项目里现在的改动提交（可以顺便推送）</small></span></button>`:""}
+    <button class="opt" id="xm"><span class="ic">${I("share")}</span><span class="tx"><b>导出 / 分享 Markdown</b><small>可以存到“文件”或发到微信等</small></span></button>
+    <button class="opt" id="xp"><span class="ic">${I("printer")}</span><span class="tx"><b>导出 PDF</b><small>打开排版好的页面 → 分享 → 打印 → 存成 PDF</small></span></button>
+    <button class="opt danger" id="dl"><span class="ic">${I("trash")}</span><span class="tx"><b>删除对话</b><small>只删聊天记录，不删项目里的文件</small></span></button>`,
   s=>{
     $("#rn").onclick=async()=>{const v=(prompt("新的名字",t.title)||"").trim();if(!v)return;try{await api("/api/tasks/"+t.id+"/rename","POST",{title:v});closeSheet();renderList();}catch(e){toast(e.message);}};
     if($("#cp"))$("#cp").onclick=()=>{copyText(t.cwd);closeSheet();};
@@ -676,10 +691,10 @@ function relPath(t,p){if(!p)return null;let q=String(p).replace(/\\/g,"/").trim(
 async function filesSheet(project,path){
   let r;try{r=await api("/api/files?project="+encodeURIComponent(project)+"&path="+encodeURIComponent(path||""));}catch(e){return toast(e.message);}
   const title=project.startsWith("__chat__")?"聊天文件夹":project;const idx=r.path?(r.has_index?r.path+"/index.html":""):r.index;
-  openSheet(`<h3>📁 ${esc(title)}</h3><div class="crumb">/${esc(r.path)}</div>
+  openSheet(`<h3>${esc(title)}</h3><div class="crumb">/${esc(r.path)}</div>
     ${idx?`<button class="pbtn" id="fpv">▶︎ 预览网页（${esc(idx)}）</button>`:""}
     ${r.path?`<button class="opt fe" id="fup"><span class="ic">↩︎</span><span class="tx"><b>上一级</b></span></button>`:""}
-    ${r.entries.map((e,i)=>`<button class="opt fe" data-i="${i}"><span class="ic">${e.dir?"📁":IMG_EXT.test(e.name)?"🖼":/\.html?$/i.test(e.name)?"🌐":"📄"}</span><span class="tx"><b>${esc(e.name)}</b>${e.dir?"":`<small>${fsize(e.size)}</small>`}</span></button>`).join("")||'<div class="crumb" style="margin-top:20px">空文件夹</div>'}`,
+    ${r.entries.map((e,i)=>`<button class="opt fe" data-i="${i}"><span class="ic">${I(e.dir?"folder":IMG_EXT.test(e.name)?"photo":/\.html?$/i.test(e.name)?"globe":"doc")}</span><span class="tx"><b>${esc(e.name)}</b>${e.dir?"":`<small>${fsize(e.size)}</small>`}</span></button>`).join("")||'<div class="crumb" style="margin-top:20px">空文件夹</div>'}`,
   s=>{if($("#fpv"))$("#fpv").onclick=()=>window.open(pv(project,idx),"_blank");
     if($("#fup"))$("#fup").onclick=()=>filesSheet(project,r.path.split("/").slice(0,-1).join("/"));
     s.querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>{const e=r.entries[+b.dataset.i];const rel=(r.path?r.path+"/":"")+e.name;
@@ -720,7 +735,7 @@ async function httpsSheet(){
 async function voiceSheet(){
   let st={};try{st=await api("/api/asr/status");}catch(e){}
   const SN={idle:"待命（用的时候才加载模型）",loading:"正在加载模型",ready:"就绪",error:"出错",unreachable:"连不上"};
-  openSheet(`<h3>语音输入</h3><div style="font-size:13.5px;color:var(--mute);line-height:1.6">点输入框旁边的 🎤 开始录音，再点一下结束，交给宿舍电脑上的 Qwen 识别服务（字幕软件那个）转成文字。需要 HTTPS。</div>
+  openSheet(`<h3>语音输入</h3><div style="font-size:13.5px;color:var(--mute);line-height:1.6">点输入框旁边的麦克风开始录音，再点一下结束，交给宿舍电脑上的 Qwen 识别服务（字幕软件那个）转成文字。需要 HTTPS。</div>
     <div class="kv" style="margin-top:10px"><div><span>识别服务</span><span>${esc(SN[st.state]||st.state||"?")}</span></div>${st.msg?`<div><span>说明</span><span>${esc(st.msg)}</span></div>`:""}</div>
     <div class="sec">主要说哪种语言</div><div class="seg" id="vl">${[["","自动"],["zh","中文"],["en","English"]].map(([v,t])=>`<button data-v="${v}" class="${store.get("asr_lang","")===v?"on":""}">${t}</button>`).join("")}</div>
     ${st.token_found?"":`<div class="sec">识别服务口令（LiveCaptionASR 文件夹里 token.txt 的内容）</div><input class="field" id="vt" placeholder="没自动找到时才需要填"><button class="pbtn" id="vs">保存</button>`}`,
@@ -794,7 +809,7 @@ function quotaCard(a){
 function failoverCard(){
   const f=(S.quota||{}).failover;if(!f)return"";const ex=(S.quota||{}).exhausted||{};
   const order=(f.order||AGENTS).filter(a=>(f.installed||AGENTS).includes(a));
-  const exs=Object.entries(ex).map(([a,x])=>`<div class="ex"><span>⛔ ${AG[a]} 额度用完，${esc(untilTxt(x.until))} 恢复</span><button data-clr="${a}">其实还能用</button></div>`).join("");
+  const exs=Object.entries(ex).map(([a,x])=>`<div class="ex"><span>${AG[a]} 额度用完，${esc(untilTxt(x.until))} 恢复</span><button data-clr="${a}">其实还能用</button></div>`).join("");
   return`<div class="fo"><label class="sw"><span><b>额度用完自动换人</b><br><small style="color:var(--faint)">一家没额度了，同一个对话里自动交给下一家接着答</small></span><input type="checkbox" id="foa" ${f.auto?"checked":""}></label>
     ${f.auto?`<div style="font-size:12.5px;color:var(--mute)">接替顺序（点一下往前挪）</div><div class="ord">${order.map((a,i)=>`<button data-up="${a}">${i+1}. ${AG[a]}</button>`).join("")}</div>`:""}${exs}</div>`;
 }
@@ -812,19 +827,15 @@ async function quotaSheet(refresh){
 }
 function settingsSheet(){
   const i=S.info||{agents:{}};const row=(k,v)=>`<div><span>${k}</span><span>${esc(v||"—")}</span></div>`;
+  const R=(id,icon,color,label,sub,val)=>`<button class="row" id="${id}"><span class="tile" style="background:${color}">${I(icon)}</span><span class="lb">${label}${sub?`<small>${sub}</small>`:""}</span>${val?`<span class="vv">${val}</span>`:""}<span class="ch">${SF.chev}</span></button>`;
+  const upd=S.upd&&S.upd.has_new?`<span class="newdot">v${esc(S.upd.latest)}</span>`:"";
   openSheet(`<h3>设置</h3><div class="kv">${row("电脑",i.host)}${row("AgentHub",i.version)}
     ${row("Claude Code",i.agents.claude&&i.agents.claude.path?i.agents.claude.version:"没找到")}
     ${row("Codex",i.agents.codex&&i.agents.codex.path?i.agents.codex.version:"没找到")}${row("项目文件夹",i.projects_root)}</div>
-    <button class="pbtn" id="hts">🔒 HTTPS ${location.protocol==="https:"?"（已在用）":"（开启后可用语音和原生推送）"}</button>
-    <button class="pbtn sec2" id="voi">🎤 语音输入</button>
-    <button class="pbtn sec2" id="sch">⏰ 定时任务</button>
-    <button class="pbtn sec2" id="stg">💾 存储位置（C 盘 / E 盘）</button>
-    <button class="pbtn sec2" id="syn">🔄 网页记录同步（Claude / ChatGPT）</button>
-    <button class="pbtn sec2" id="sir">🎙 Siri 与快捷指令（含分享菜单）</button>
-    <button class="pbtn sec2" id="mem">🧠 记忆（关于我）</button>
-    <button class="pbtn sec2" id="ntf">🔔 推送通知</button>
-    <button class="pbtn sec2" id="rs">重新检测 Claude / Codex / Gemini</button>
-    <button class="pbtn sec2" id="up">⬆️ 检查更新${S.upd&&S.upd.has_new?` <span class="newdot">v${esc(S.upd.latest)}</span>`:""}</button><button class="pbtn sec2" id="lo" style="color:var(--red)">退出（清除这台手机上的口令）</button>`,
+    <div class="grpl">${R("up","arrowup","#0a84ff","软件更新","",upd)}${R("hts","lock","#30b158","HTTPS","",location.protocol==="https:"?"已开启":"未开启")}${R("ntf","bell","#ff3b30","通知","")}</div>
+    <div class="grpl">${R("voi","mic","#ff9500","语音输入","")}${R("sir","waves","#5e5ce6","Siri 与快捷指令","含分享菜单")}${R("mem","brain","#bf5af2","记忆","关于我")}</div>
+    <div class="grpl">${R("sch","clock","#ff9f0a","定时任务","")}${R("syn","sync","#32ade6","网页记录同步","Claude / ChatGPT")}${R("stg","drive","#8e8e93","存储位置","C 盘 / E 盘")}${R("rs","refresh","#636366","重新检测助手","Claude / Codex / Gemini")}</div>
+    <div class="grpl"><button class="row danger" id="lo">退出（清除这台手机上的口令）</button></div>`,
   s=>{$("#up").onclick=()=>updateSheet(true);$("#mem").onclick=()=>memorySheet("");$("#ntf").onclick=notifySheet;$("#hts").onclick=httpsSheet;$("#voi").onclick=voiceSheet;$("#sch").onclick=schedSheet;$("#stg").onclick=storageSheet;$("#syn").onclick=syncSheet;$("#sir").onclick=siriSheet;
      $("#rs").onclick=async()=>{try{await api("/api/rescan","POST",{});await loadInfo();settingsSheet();toast("检测完成");}catch(e){toast(e.message);}};
      $("#lo").onclick=()=>{try{localStorage.removeItem("ah_token");}catch(e){}TOKEN="";closeSheet();showLogin();};});
@@ -843,14 +854,14 @@ function renderComposer(){
     ta.oninput=()=>{autosize();store.set("draft_"+(S.cur?S.cur.id:"new"),ta.value);updSend();};
     ta.onkeydown=e=>{if(e.key==="Enter"&&(e.metaKey||e.ctrlKey)){e.preventDefault();send();}};
     $("#att").onclick=()=>openSheet(`<h3>添加</h3>
-      <button class="opt" id="ai"><span class="ic">🖼</span><span class="tx"><b>照片</b><small>拍照或从相册选</small></span></button>
-      <button class="opt" id="af"><span class="ic">📎</span><span class="tx"><b>文件</b><small>PDF、Word、Excel、PPT、文本和代码文件</small></span></button>`,
+      <button class="opt" id="ai"><span class="ic">${I("photo")}</span><span class="tx"><b>照片</b><small>拍照或从相册选</small></span></button>
+      <button class="opt" id="af"><span class="ic">${I("clip")}</span><span class="tx"><b>文件</b><small>PDF、Word、Excel、PPT、文本和代码文件</small></span></button>`,
       s=>{$("#ai").onclick=()=>{closeSheet();$("#filein").click();};$("#af").onclick=()=>{closeSheet();$("#docin").click();};});
     $("#ctx").onclick=ctxSheet;$("#mdl").onclick=modelSheet;
     new ResizeObserver(()=>{$("#msgs").style.paddingBottom=(c.offsetHeight+16)+"px";}).observe(c);
   }
-  const kindLabel=t?(t.kind==="chat"?"💬 聊天":"📁 "+t.project):(S.draft.kind==="chat"?"💬 聊天":"📁 "+(S.draft.project||"选择项目"));
-  $("#ctx").innerHTML=esc(kindLabel)+(t?"":' <span class="dd">▾</span>');
+  const kindLabel=t?(t.kind==="chat"?I("bubble")+" 聊天":I("folder")+" "+esc(t.project)):(S.draft.kind==="chat"?I("bubble")+" 聊天":I("folder")+" "+esc(S.draft.project||"选择项目"));
+  $("#ctx").innerHTML=kindLabel+(t?"":' <span class="dd">▾</span>');
   const eff=st.effort?" · "+EFFN(st.effort):"";
   const mu=t?(t.flow?t.flow.type:""):(S.draft.multi||"");
   $("#mdl").innerHTML=mu?esc(MULTI[mu])+' <span class="dd">▾</span>':esc(AG[st.agent]+" "+MODELNAME(st.model).replace("默认模型",""))+esc(eff)+' <span class="dd">▾</span>';
@@ -868,7 +879,7 @@ function updSend(){const snd=$("#snd");if(!snd||snd.classList.contains("stop"))r
 function renderThumbs(){
   const box=$(".thumbs");if(!box)return;box.classList.toggle("hidden",!S.atts.length);
   box.innerHTML=S.atts.map((a,i)=>a.kind==="file"
-    ?`<div class="t file">${a.id?"📄":'<span class="spin"></span>'}<span>${esc(a.name)}</span><button data-rm="${i}">×</button></div>`
+    ?`<div class="t file">${a.id?I("doc"):'<span class="spin"></span>'}<span>${esc(a.name)}</span><button data-rm="${i}">×</button></div>`
     :`<div class="t"><img src="${a.url}">${a.id?"":'<span class="spin"></span>'}<button data-rm="${i}">×</button></div>`).join("");
   box.querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{S.atts.splice(+b.dataset.rm,1);renderThumbs();updSend();});
   updSend();
@@ -997,7 +1008,7 @@ function renderMsgs(){
   if(S.cur.group){const g=[...S.tasks.values()].filter(x=>x.group===S.cur.group).sort((a,b)=>AGENTS.indexOf(a.agent)-AGENTS.indexOf(b.agent));
     top+=`<div class="gtabs">${g.map(x=>`<button class="${x.id===S.cur.id?"on":""}" data-link="${esc(x.id)}"><span class="lv ${x.status}"></span>${AG[x.agent]}</button>`).join("")}</div>`;}
   if(S.cur.imported){const im=S.cur.imported;const nm=im.src==="claude"?"Claude":"ChatGPT";
-    top+=`<div class="linkinfo">📚 从 ${nm} 网页同步${im.project?" · "+esc(im.project):""}${im.url?` · <a href="${esc(im.url)}" target="_blank" rel="noopener">打开原对话</a>`:""}<br><small>在这里接着聊会由 ${im.src==="claude"?"Claude Code":"Codex"} 回答（带着上面的记录），不会出现在 ${nm} App 里。</small></div>`;}
+    top+=`<div class="linkinfo">从 ${nm} 网页同步${im.project?" · "+esc(im.project):""}${im.url?` · <a href="${esc(im.url)}" target="_blank" rel="noopener">打开原对话</a>`:""}<br><small>在这里接着聊会由 ${im.src==="claude"?"Claude Code":"Codex"} 回答（带着上面的记录），不会出现在 ${nm} App 里。</small></div>`;}
   if(S.cur.parent&&S.tasks.has(S.cur.parent))top+=`<a class="linkinfo" href="javascript:void 0" data-link="${esc(S.cur.parent)}">← 接手自「${esc(S.tasks.get(S.cur.parent).title)}」</a>`;
   M.innerHTML=top+`<div id="evs"></div><div id="typing" class="hidden"><i></i><i></i><i></i></div>`;
   for(const ev of S.cur.events)upsert(ev,false);
@@ -1018,7 +1029,7 @@ function evHtml(ev){
   if(ev.hidden&&ev.kind!=="user")return"";
   switch(ev.kind){
     case"user":{if(ev.hidden)return`<div class="info">（这条消息被编辑过，旧版本和旧回答已隐藏）</div>`;
-      const im=(ev.images||[]),fl=(ev.files||[]);return`<div class="u">${fl.length?`<div class="fchips">${fl.map(f=>`<a class="fchip" href="${imgUrl(f.id)}&name=${encodeURIComponent(f.name)}" target="_blank">📄<span>${esc(f.name)}</span></a>`).join("")}</div>`:""}${im.length?`<div class="imgs">${im.map(id=>`<img data-view class="${im.length===1?"one":""}" src="${imgUrl(id)}" loading="lazy">`).join("")}</div>`:""}${ev.text&&!((im.length||fl.length)&&/^请看(图片|附件)。$/.test(ev.text))?`<div class="b">${esc(ev.text)}</div>`:""}</div>`;}
+      const im=(ev.images||[]),fl=(ev.files||[]);return`<div class="u">${fl.length?`<div class="fchips">${fl.map(f=>`<a class="fchip" href="${imgUrl(f.id)}&name=${encodeURIComponent(f.name)}" target="_blank">${I("doc")}<span>${esc(f.name)}</span></a>`).join("")}</div>`:""}${im.length?`<div class="imgs">${im.map(id=>`<img data-view class="${im.length===1?"one":""}" src="${imgUrl(id)}" loading="lazy">`).join("")}</div>`:""}${ev.text&&!((im.length||fl.length)&&/^请看(图片|附件)。$/.test(ev.text))?`<div class="b">${esc(ev.text)}</div>`:""}</div>`;}
     case"text":{const live=ev.streaming&&LIVE(S.cur.status);return`<div class="md ${ev.sub?"sub":""} ${live?"caret":""}">${md(ev.text)}</div>`;}
     case"thinking":return`<details class="th"><summary>${ev.streaming&&LIVE(S.cur.status)?'<span class="spin"></span> 正在思考':"思考过程"}</summary><div class="in">${esc(ev.text)}</div></details>`;
     case"tool":{const s=ev.status==="running"?'<span class="spin"></span>':ev.status==="ok"?'<span class="ok">✓</span>':'<span class="bad">✗</span>';
@@ -1028,16 +1039,16 @@ function evHtml(ev){
       const rp=WR.test(ev.name||"")&&ev.status!=="running"&&!(chat&&/\.attachments/.test(ev.summary||""))?relPath(S.cur,ev.summary):null;
       return`<details class="tl"><summary><span class="s">${s}</span><span class="n">${esc(name)}</span><span class="x">${esc(x)}</span>${rp?`<button class="lnk" data-open="${esc(rp)}">查看</button>`:""}</summary>${body?`<pre>${esc(body)}</pre>`:""}</details>`;}
     case"files":{const K={add:"新增",update:"修改",delete:"删除"};return`<div class="card"><div class="h">改动了文件</div>${(ev.changes||[]).map(c=>{const rp=c.kind!=="delete"?relPath(S.cur,c.path):null;return`<div class="f" ${rp?`data-open="${esc(rp)}"`:""}><span class="k">${K[c.kind]||esc(c.kind)}</span>${esc(c.path)}</div>`;}).join("")}</div>`;}
-    case"plan":return`<div class="card"><div class="h">计划</div>${(ev.items||[]).map(i=>`<div class="${i.status==="completed"?"done":""}">${i.status==="completed"?"☑":i.status==="in_progress"?"▶":"☐"} ${esc(i.text)}</div>`).join("")}</div>`;
-    case"approval":{const p=ev.status==="pending";const r={allowed:'<span class="ok">✓ 已允许</span>',denied:'<span class="bad">✗ 已拒绝</span>',timeout:'<span class="bad">⏱ 超时，已自动拒绝</span>'}[ev.status]||"";
+    case"plan":return`<div class="card"><div class="h">计划</div>${(ev.items||[]).map(i=>`<div class="${i.status==="completed"?"done":""}">${I(i.status==="completed"?"checkc":i.status==="in_progress"?"play":"circle")} ${esc(i.text)}</div>`).join("")}</div>`;
+    case"approval":{const p=ev.status==="pending";const r={allowed:'<span class="ok">✓ 已允许</span>',denied:'<span class="bad">✗ 已拒绝</span>',timeout:'<span class="bad">超时，已自动拒绝</span>'}[ev.status]||"";
       return`<div class="card ap"><div class="h">需要你批准：${esc(TOOLN[ev.tool]||ev.tool)}</div><pre>${esc(ev.summary)}</pre>${p?`<div class="btns"><button class="y" data-a="1">允许</button><button data-a="2">本对话都允许</button><button data-a="0" style="color:var(--red)">拒绝</button></div>`:`<div>${r}</div>`}</div>`;}
     case"images":return`<div class="gimgs">${(ev.images||[]).map(x=>`<img data-view src="${imgUrl(x.id)}" loading="lazy" alt="${esc(x.name)}">`).join("")}</div><div class="gcap">生成了 ${(ev.images||[]).length} 张图片 · 点开后长按可以存到相册</div>`;
-    case"info":if(ev.link)return`<a class="linkinfo" href="javascript:void 0" data-link="${esc(ev.link)}">${esc(ev.text)} →</a>`;
+    case"info":if(ev.text)ev={...ev,text:String(ev.text).replace(/^[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\s]+/u,"")};if(ev.link)return`<a class="linkinfo" href="javascript:void 0" data-link="${esc(ev.link)}">${esc(ev.text)} →</a>`;
       return(ev.sys&&(chat||S.cur.flow))?"":`<div class="info">${esc(ev.text)}</div>`;
     case"changes":return changesHtml(ev);
     case"switch":return`<div class="swev"><span class="ab ab-${esc(ev.agent||"")}">${esc(AG[ev.agent]||"")}</span><span>${esc(ev.text||"")}</span></div>`;
     case"step":return`<div class="stephd"><span class="ab ab-${esc(ev.agent||"")}">${esc(AG[ev.agent]||"")}</span>${esc(ev.label)}</div>`;
-    case"memory":return`<div style="text-align:center"><span class="memchip">🧠 已记住：${esc(ev.text)}</span></div>`;
+    case"memory":return`<div style="text-align:center"><span class="memchip">${I("brain")} 已记住：${esc(ev.text)}</span></div>`;
     case"log":return chat?"":`<div class="log">${esc(ev.text)}</div>`;
     case"error":return`<div class="err">${esc(ev.text)}</div>`;
     case"result":{
@@ -1070,13 +1081,13 @@ function userMsgMenu(ev){
   const lastU=[...S.cur.events].filter(e=>e.kind==="user"&&!e.hidden).pop();const isLast=lastU&&lastU.i===ev.i;
   openSheet(`<h3>这条消息</h3>
     <button class="opt" id="um1"><span class="ic">⧉</span><span class="tx"><b>复制</b></span></button>
-    <button class="opt" id="um2"><span class="ic">✎</span><span class="tx"><b>编辑后重新发送</b><small>${isLast?"在这个对话里重新回答，旧的回答会隐藏":"会开一个分支新对话，带上这条之前的聊天记录；原对话不变"}</small></span></button>`,
+    <button class="opt" id="um2"><span class="ic">${I("pencil")}</span><span class="tx"><b>编辑后重新发送</b><small>${isLast?"在这个对话里重新回答，旧的回答会隐藏":"会开一个分支新对话，带上这条之前的聊天记录；原对话不变"}</small></span></button>`,
   s=>{$("#um1").onclick=()=>{copyText(ev.text||"");closeSheet();};$("#um2").onclick=()=>editSheet(ev,isLast);});
 }
 function editSheet(ev,isLast){
   const keepI=[...(ev.images||[])],keepF=[...(ev.files||[])];
   const draw=()=>openSheet(`<h3>编辑消息</h3><textarea class="memta" id="et" style="min-height:26vh"></textarea>
-    ${keepI.length||keepF.length?`<div class="sec">附件（点 × 去掉）</div><div class="thumbs">${keepI.map((id,k)=>`<div class="t"><img src="${imgUrl(id)}"><button data-ri="${k}">×</button></div>`).join("")}${keepF.map((f,k)=>`<div class="t file">📄<span>${esc(f.name)}</span><button data-rf="${k}">×</button></div>`).join("")}</div>`:""}
+    ${keepI.length||keepF.length?`<div class="sec">附件（点 × 去掉）</div><div class="thumbs">${keepI.map((id,k)=>`<div class="t"><img src="${imgUrl(id)}"><button data-ri="${k}">×</button></div>`).join("")}${keepF.map((f,k)=>`<div class="t file">${I("doc")}<span>${esc(f.name)}</span><button data-rf="${k}">×</button></div>`).join("")}</div>`:""}
     <div class="crumb" style="text-align:left;margin-top:8px">${isLast?"会在这个对话里重新回答。":"会开一个“分支”新对话：带上这条消息之前的聊天记录，再接上你改过的内容。"}</div>
     <button class="pbtn" id="es">发送</button>`,
   s=>{const ta=$("#et");ta.value=s._v??ev.text??"";
@@ -1196,8 +1207,8 @@ function exportPdf(t){window.open(`/api/tasks/${t.id}/export?fmt=html&k=${encode
 async function schedSheet(){
   let r;try{r=await api("/api/schedules");}catch(e){return toast(e.message);}
   const L=r.list||[];
-  openSheet(`<h3>⏰ 定时任务</h3><div class="crumb" style="text-align:left">到点宿舍电脑自己跑，跑完推送到手机。电脑要开着（关机错过的，3 小时内开机会补跑一次）。</div>
-    ${L.map(s=>`<div class="sched ${s.enabled?"":"off"}"><div class="sl" data-ed="${s.id}"><b>${esc(s.name)}</b><small>${esc(s.desc)} · ${AG[s.agent]} · ${s.kind==="work"?"📁 "+esc(s.project):"💬 聊天"}${s.enabled&&s.next?" · 下次 "+untilTxt(s.next):""}</small></div>
+  openSheet(`<h3>定时任务</h3><div class="crumb" style="text-align:left">到点宿舍电脑自己跑，跑完推送到手机。电脑要开着（关机错过的，3 小时内开机会补跑一次）。</div>
+    ${L.map(s=>`<div class="sched ${s.enabled?"":"off"}"><div class="sl" data-ed="${s.id}"><b>${esc(s.name)}</b><small>${esc(s.desc)} · ${AG[s.agent]} · ${s.kind==="work"?esc(s.project):"聊天"}${s.enabled&&s.next?" · 下次 "+untilTxt(s.next):""}</small></div>
       <input type="checkbox" data-tg="${s.id}" ${s.enabled?"checked":""}></div>`).join("")||`<div class="crumb">还没有定时任务</div>`}
     <button class="pbtn" id="sadd">＋ 新建定时任务</button>`,
   s=>{$("#sadd").onclick=()=>schedEdit(null);
@@ -1218,7 +1229,7 @@ function schedEdit(it){
     ${x.when.type==="once"?`<input class="inp" type="datetime-local" id="sat" value="${esc(x.when.at||"")}" style="margin-top:8px">`:""}
     <div class="sec">谁来做</div><div class="seg" id="sag">${inst.map(a=>`<button data-v="${a}" class="${x.agent===a?"on":""}">${AG[a]}</button>`).join("")}</div>
     <div class="crumb" style="text-align:left">额度用完会自动换下一家。</div>
-    <div class="sec">在哪里</div><div class="seg" id="skd"><button data-v="chat" class="${x.kind==="chat"?"on":""}">💬 聊天</button><button data-v="work" class="${x.kind==="work"?"on":""}">📁 项目里</button></div>
+    <div class="sec">在哪里</div><div class="seg" id="skd"><button data-v="chat" class="${x.kind==="chat"?"on":""}">聊天</button><button data-v="work" class="${x.kind==="work"?"on":""}">项目里</button></div>
     ${x.kind==="work"?`<select class="inp" id="spj" style="margin-top:8px">${ps.map(p=>`<option ${p.name===x.project?"selected":""}>${esc(p.name)}</option>`).join("")}</select>
       <div class="seg" id="smd" style="margin-top:8px">${[["plan","只看不改"],["edits","可以改文件"],["full","全自动"]].map(([v,t])=>`<button data-v="${v}" class="${x.mode===v?"on":""}">${t}</button>`).join("")}</div>`:""}
     <label class="sw"><span>每次接着同一个对话<br><small style="color:var(--faint)">关掉的话每次开一个新对话</small></span><input type="checkbox" id="sru" ${x.reuse?"checked":""}></label>
@@ -1243,7 +1254,7 @@ async function siriSheet(){
   const base=location.origin;const inst=AGENTS.filter(a=>S.info.agents[a]&&S.info.agents[a].path);
   const row=(label,val,id)=>`<div class="cprow"><div><small>${label}</small><code>${esc(val)}</code></div><button class="lnk" data-cp="${id}">复制</button></div>`;
   const vals={u1:base+"/api/siri",u2:base+"/api/share",tk:TOKEN,j1:'{"text": 听写文本, "agent": "codex"}'};
-  openSheet(`<h3>🎙 Siri 与快捷指令</h3>
+  openSheet(`<h3>Siri 与快捷指令</h3>
     <div class="crumb" style="text-align:left">用 iPhone 自带的“快捷指令”App 做两个指令，普通 Siri 就能用，不需要 Apple 智能。</div>
     <div class="sec">Siri 默认问谁</div><div class="seg" id="sia">${inst.map(a=>`<button data-v="${a}" class="${(r.siri_agent||"codex")===a?"on":""}">${AG[a]}</button>`).join("")}</div>
     <div class="sec">要用到的内容（点复制）</div>
@@ -1256,7 +1267,7 @@ async function siriSheet(){
       <li>添加操作 <b>获取词典值</b>：键填 <code>speech</code>。</li>
       <li>添加操作 <b>朗读文本</b>（朗读“词典值”）。完成。</li>
     </ol>
-    <div class="crumb" style="text-align:left">Siri 问答都存在 App 里的“🎙”对话中，30 分钟内接着问会接着同一个对话（AI 记得上下文）。回答超过约 45 秒会先说“还在想”，好了推送给你。</div>
+    <div class="crumb" style="text-align:left">Siri 问答都存在 App 里的“Siri”对话中，30 分钟内接着问会接着同一个对话（AI 记得上下文）。回答超过约 45 秒会先说“还在想”，好了推送给你。</div>
     <div class="sec">指令二：“发给 AI”（出现在分享菜单）</div>
     <ol class="steps">
       <li>新建快捷指令，名字 <b>发给 AI</b>；点底部 ⓘ → 打开 <b>在共享表单中显示</b>，类型勾“文本、URL、图像”。</li>
@@ -1351,15 +1362,15 @@ function vmClose(){
 // ================= 存储位置 =================
 const MB=b=>b>=1e9?(b/1e9).toFixed(1)+" GB":b>=1e6?Math.round(b/1e6)+" MB":b>=1e3?Math.round(b/1e3)+" KB":(b||0)+" B";
 async function storageSheet(){
-  openSheet(`<h3>💾 存储位置</h3><div class="crumb">正在统计各个文件夹的大小…</div>`);
+  openSheet(`<h3>存储位置</h3><div class="crumb">正在统计各个文件夹的大小…</div>`);
   let r;try{r=await api("/api/storage");}catch(e){return toast(e.message);}
   const res=r.results||[];const anyC=r.items.some(i=>i.c&&!i.fixed);
-  openSheet(`<h3>💾 存储位置</h3>
+  openSheet(`<h3>存储位置</h3>
     <div class="crumb" style="text-align:left">${r.c_free!=null?"C 盘还剩 "+MB(r.c_free)+"。":""}搬走的文件夹在原位置会留一个“链接”，程序照常能找到，用起来没有区别。</div>
     ${r.items.map(i=>`<div class="stg"><span class="dr ${!i.exists&&i.kind!=="tmp"?"n":i.c?"c":"e"}">${!i.exists&&i.kind!=="tmp"?"没有":i.c?"C 盘":"E 盘"}</span><div><b>${esc(i.name)}</b><small>${i.exists||i.kind==="tmp"?esc(i.real||i.src):"没有这个文件夹"}${i.size?" · "+MB(i.size)+(i.more?" 以上":""):""}</small></div></div>`).join("")}
     ${r.data_result?`<div class="crumb" style="text-align:left">AgentHub 数据：${esc(r.data_result.text)}</div>`:""}
-    ${res.filter(x=>!x.ok).map(x=>`<div class="crumb" style="text-align:left;color:var(--red)">⚠️ ${esc(x.name)}：${esc(x.text)}</div>`).join("")}
-    ${anyC?`<button class="pbtn" id="mig">把能搬的都搬到 E 盘</button><div class="crumb" style="text-align:left">要先停掉正在运行的对话。宿舍电脑上如果开着 Antigravity 或 Claude 的桌面程序，先关掉再搬。</div>`:`<div class="crumb">✅ 能搬的都已经在 E 盘了。每天会自动清掉 60 天前的日志和临时文件。</div>`}`,
+    ${res.filter(x=>!x.ok).map(x=>`<div class="crumb" style="text-align:left;color:var(--red)">${esc(x.name)}：${esc(x.text)}</div>`).join("")}
+    ${anyC?`<button class="pbtn" id="mig">把能搬的都搬到 E 盘</button><div class="crumb" style="text-align:left">要先停掉正在运行的对话。宿舍电脑上如果开着 Antigravity 或 Claude 的桌面程序，先关掉再搬。</div>`:`<div class="crumb">能搬的都已经在 E 盘了。每天会自动清掉 60 天前的日志和临时文件。</div>`}`,
   s=>{if($("#mig"))$("#mig").onclick=async()=>{$("#mig").disabled=true;$("#mig").textContent="正在搬，可能要一两分钟…";
     try{const m=await api("/api/storage/migrate","POST",{});const bad=m.results.filter(x=>!x.ok);
       toast(bad.length?bad.length+" 项没搬成，看下面的说明":(m.restart?"搬好了，AgentHub 正在重启…":"搬好了"),4000);
@@ -1375,7 +1386,7 @@ async function syncSheet(){
     return`<div class="stg"><span class="dr ${!x.seen?"n":bad?"c":"e"}">${!x.seen?"未连接":bad?"失效":"正常"}</span><div><b>${nm} · 已同步 ${cnt[k]||0} 个对话</b>
       <small>${x.ok?"上次成功："+ago(x.ok):"还没成功同步过"}${x.stats&&x.stats.pending?" · 还有 "+x.stats.pending+" 个排队中":""}</small>
       ${x.error&&(x.fails||x.alerted)?`<small style="color:var(--red)">${esc(x.error)}</small>`:""}</div></div>`;};
-  openSheet(`<h3>🔄 网页记录同步</h3>
+  openSheet(`<h3>网页记录同步</h3>
     <div class="crumb" style="text-align:left">宿舍电脑的 Edge 里装一个小扩展，每 ${cfg.interval_min} 分钟把 Claude 和 ChatGPT 网页里的聊天记录同步过来（只读）。失效时会推送提醒你。</div>
     ${card("claude","Claude")}${card("chatgpt","ChatGPT")}
     <label class="sw"><span>同步 Claude 的全部对话</span><input type="checkbox" id="sc" ${cfg.claude?"checked":""}></label>
@@ -1399,11 +1410,11 @@ async function syncSheet(){
 
 // ================= 更新 =================
 async function updateSheet(check){
-  const draw=u=>openSheet(`<h3>⬆️ 更新</h3>
+  const draw=u=>openSheet(`<h3>软件更新</h3>
     <div class="kv"><div><span>现在的版本</span><span>v${esc(u.current)}</span></div><div><span>最新版本</span><span>${u.latest?"v"+esc(u.latest):(u.error?"查不到":"—")}</span></div></div>
     ${u.error?`<div class="crumb" style="text-align:left;color:var(--red)">检查失败：${esc(u.error)}</div>`:""}
     ${u.has_new?`<div class="sec">新版本有什么</div><div class="notes">${esc(u.notes||"（没有说明）")}</div><button class="pbtn" id="ugo">更新到 v${esc(u.latest)}</button>`
-      :(u.latest?`<div class="crumb">✅ 已经是最新版本</div>`:"")}
+      :(u.latest?`<div class="crumb">已经是最新版本</div>`:"")}
     <label class="sw"><span>有新版本时自动更新<br><small style="color:var(--faint)">等没有对话在跑时自动装好，并推送通知你</small></span><input type="checkbox" id="uauto" ${u.auto?"checked":""}></label>
     <div class="brow"><button class="pbtn sec2" id="uck">重新检查</button>${u.backup?`<button class="pbtn sec2" id="urb">退回上一个版本</button>`:""}</div>
     <button class="pbtn sec2" id="uzip">手动安装更新包（zip）</button>
