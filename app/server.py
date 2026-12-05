@@ -29,7 +29,7 @@ import webpush
 import urllib.request
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-VERSION = "3.5.5"
+VERSION = "3.5.6"
 IS_WIN = os.name == "nt"
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("AGENTHUB_DATA") or os.path.join(APP_DIR, "data")
@@ -3768,12 +3768,40 @@ def sync_report(body):
     return {"ok": True}
 
 
+def edge_running():
+    try:
+        r = subprocess.run(["tasklist", "/FI", "IMAGENAME eq msedge.exe", "/NH"], capture_output=True, timeout=20,
+                           creationflags=0x08000000)
+        return b"msedge.exe" in r.stdout.lower()
+    except Exception:
+        return True
+
+
+def start_edge_background():
+    """在后台启动 Edge（不开窗口），让同步扩展能接着跑。需要 Edge 设置里打开“关闭后继续运行后台扩展”。"""
+    for exe in (os.path.expandvars(r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"),
+                os.path.expandvars(r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe")):
+        if os.path.isfile(exe):
+            subprocess.Popen([exe, "--no-startup-window"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, close_fds=True, creationflags=0x00000008 | 0x00000200 | 0x08000000)
+            log("在后台启动了 Edge（给同步扩展用）")
+            return True
+    return False
+
+
 def sync_watchdog():
-    """扩展很久没报到（Edge 关了 / 扩展被禁用），也提醒一下。"""
+    """扩展很久没报到（Edge 关了 / 扩展被禁用）：先试着在后台把 Edge 拉起来，还不行再提醒。"""
+    time.sleep(120)
     while True:
-        time.sleep(600)
         now = time.time()
         changed = False
+        seen = [st.get("seen", 0) for src, st in sync_state().items() if src in SYNC_SRC and st.get("seen")]
+        if IS_WIN and seen and now - max(seen) > 45 * 60 and (CFG.get("sync") or {}).get("auto_edge", True):
+            try:
+                if not edge_running():
+                    start_edge_background()
+            except Exception as e:
+                log("启动 Edge 失败", e)
         for src, st in list(sync_state().items()):
             if src not in SYNC_SRC or not st.get("seen") or not (CFG.get("sync") or {}).get(src, True):
                 continue
@@ -3785,6 +3813,7 @@ def sync_watchdog():
                 changed = True
         if changed:
             save_config()
+        time.sleep(600)
 
 
 def sync_status():
