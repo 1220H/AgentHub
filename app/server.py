@@ -29,7 +29,7 @@ import webpush
 import urllib.request
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-VERSION = "3.5.3"
+VERSION = "3.5.4"
 IS_WIN = os.name == "nt"
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("AGENTHUB_DATA") or os.path.join(APP_DIR, "data")
@@ -1005,15 +1005,18 @@ def webpush_send_all(title, body, url):
     LAST_NOTE.update({"title": title, "body": body, "url": url or "/", "t": time.time()})
     key = webpush.load_or_create(VAPID_PATH)
     subs, keep, sent = push_subs(), [], 0
+    LAST_NOTE["err"] = ""
     for sub in subs:
         code, msg = webpush.send(key, sub)
         if code in (404, 410):
+            LAST_NOTE["err"] = "订阅已失效（%s），请在通知设置里重新打开原生推送" % code
             continue
         keep.append(sub)
         if 200 <= code < 300:
             sent += 1
         else:
             log("推送失败", code, msg)
+            LAST_NOTE["err"] = "%s %s" % (code, (msg or "").strip()[:160])
     if len(keep) != len(subs):
         save_push_subs(keep)
     return sent, len(subs)
@@ -1031,7 +1034,7 @@ def notify_cfg():
 def send_notify(title, body, task_id="", force=False):
     n = notify_cfg()
     if not n.get("type") and not n.get("webpush"):
-        return "没有开启通知"
+        return "还没开启任何通知方式：要先开 HTTPS，再在 设置 → 通知 里打开原生推送"
     if not force and not n.get("always"):
         with LOCK:
             if CLIENTS:
@@ -1043,7 +1046,8 @@ def send_notify(title, body, task_id="", force=False):
         try:
             sent, total = webpush_send_all(title, body, ("/#c=" + task_id) if task_id else "/")
             if not n.get("type"):
-                return "ok" if sent else ("没有可用的推送订阅" if not total else "推送失败")
+                return "ok" if sent else ("这台手机还没打开原生推送（设置 → 通知）" if not total else
+                                          "推送失败：" + (LAST_NOTE.get("err") or "未知原因"))
         except Exception as e:
             log("原生推送出错", e)
             if not n.get("type"):

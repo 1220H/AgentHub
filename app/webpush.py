@@ -140,7 +140,7 @@ def load_or_create(path):
     return k
 
 
-def vapid_header(key, endpoint, sub="mailto:agenthub@localhost.invalid"):
+def vapid_header(key, endpoint, sub="https://github.com/1220H/AgentHub"):
     u = urlparse(endpoint)
     aud = f"{u.scheme}://{u.netloc}"
     head = b64u(json.dumps({"typ": "JWT", "alg": "ES256"}, separators=(",", ":")).encode())
