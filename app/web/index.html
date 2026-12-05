@@ -250,6 +250,7 @@ details.th .in{white-space:pre-wrap;border-left:2px solid var(--line);padding:2p
 pre.diff{font:12px/1.5 ui-monospace,Menlo,monospace;background:var(--code,#f5f4ef);border-radius:10px;padding:8px 0;overflow:auto;margin:0}
 pre.diff span{display:block;padding:0 10px;white-space:pre}pre.diff .a{background:rgba(31,138,76,.14);color:var(--green)}pre.diff .d{background:rgba(207,58,50,.12);color:var(--red)}pre.diff .h{color:var(--blue)}
 pre.gitst{font:12px ui-monospace,Menlo,monospace;background:var(--code,#f5f4ef);padding:8px 10px;border-radius:10px;max-height:24vh;overflow:auto}
+.linkinfo .hb{margin-top:8px;border:0;background:var(--ink);color:var(--bg);border-radius:99px;padding:7px 16px;font:inherit;font-size:13.5px;font-weight:600}
 .newdot{background:var(--red);color:#fff;font-size:11.5px;border-radius:99px;padding:1px 7px;margin-left:6px}
 .notes{white-space:pre-wrap;font-size:14px;line-height:1.6;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .stg{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:9px 12px;margin:7px 0}.stg>div{min-width:0}
@@ -514,6 +515,26 @@ function renderList(){
   L.querySelectorAll(".it[data-p]").forEach(b=>{b.onclick=()=>projectSheet(b.dataset.p);onLong(b,()=>projectSheet(b.dataset.p));});
   L.querySelectorAll(".it[data-im]").forEach(b=>b.onclick=()=>importedSheet(b.dataset.im));
 }
+// 把在 AgentHub 里接着聊的部分整理成一段文字，复制后打开 App 里的原对话，用户自己粘贴发送
+function handbackText(t){
+  if(!t||!t.imported||!t.events)return"";
+  const ev=t.events.slice(Math.max(t.import_n||0,t.handback_upto||0));const who=t.imported.src==="claude"?"Claude Code":"Codex";
+  const lines=[];for(const e of ev){if(e.hidden||e.sub)continue;
+    if(e.kind==="user")lines.push("我："+String(e.text||"").trim());
+    else if(e.kind==="text")lines.push(who+"："+String(e.text||"").replace(/\[\[\s*记住[^\]]*\]\]/g,"").trim());}
+  if(!lines.length)return"";
+  let body=lines.join("\n\n");if(body.length>24000)body="……（前面较早的部分省略）\n\n"+body.slice(-24000);
+  return"（下面是我在另一个工具里接着这个对话聊的内容，你先了解一下，然后我们接着聊。不用逐条回复，简单确认你看完了就行。）\n\n"+body;
+}
+async function handBack(){
+  const t=S.cur;const text=handbackText(t);if(!text)return;
+  let ok=false;try{await navigator.clipboard.writeText(text);ok=true;}catch(e){}
+  if(!ok){try{const ta=document.createElement("textarea");ta.value=text;document.body.appendChild(ta);ta.select();ok=document.execCommand("copy");ta.remove();}catch(e){}}
+  if(!ok)return toast("复制失败，请长按选择文字复制");
+  api("/api/tasks/"+t.id+"/handback","POST",{}).catch(()=>{});
+  toast("已复制。打开后在输入框粘贴、发送就行",3500);
+  setTimeout(()=>{location.href=t.imported.url;},600);
+}
 function importedSheet(k){
   const [src,pj]=k.split("|");const arr=[...S.tasks.values()].filter(t=>t.imported&&t.imported.src===src&&(src!=="chatgpt"||(t.imported.project||"")===pj)).sort((a,b)=>b.updated-a.updated);
   openSheet(`<h3>${src==="claude"?"Claude":"ChatGPT"}${pj?" · "+esc(pj):""}</h3><div class="crumb">从网页自动同步过来的 ${arr.length} 个对话。点开可以看，也可以接着聊。</div>
@@ -714,7 +735,7 @@ async function openFile(project,rel,size,back){
 async function previewProject(project){
   try{const r=await api("/api/files?project="+encodeURIComponent(project));if(!r.index)return toast("这个项目里还没有 index.html");window.open(pv(project,r.index),"_blank");}catch(e){toast(e.message);}
 }
-document.addEventListener("click",e=>{const l=e.target.closest("[data-link]");if(l){e.preventDefault();openConv(l.dataset.link);}},true);
+document.addEventListener("click",e=>{if(e.target.closest("#hb")){e.preventDefault();handBack();return;}const l=e.target.closest("[data-link]");if(l){e.preventDefault();openConv(l.dataset.link);}},true);
 document.addEventListener("click",e=>{const o=e.target.closest("[data-open]");if(!o||!S.cur)return;e.preventDefault();e.stopPropagation();
   closeSheet();openFile(convProject(S.cur),o.dataset.open);},true);
 
@@ -1008,8 +1029,9 @@ function renderMsgs(){
   let top="";
   if(S.cur.group){const g=[...S.tasks.values()].filter(x=>x.group===S.cur.group).sort((a,b)=>AGENTS.indexOf(a.agent)-AGENTS.indexOf(b.agent));
     top+=`<div class="gtabs">${g.map(x=>`<button class="${x.id===S.cur.id?"on":""}" data-link="${esc(x.id)}"><span class="lv ${x.status}"></span>${AG[x.agent]}</button>`).join("")}</div>`;}
-  if(S.cur.imported){const im=S.cur.imported;const nm=im.src==="claude"?"Claude":"ChatGPT";
-    top+=`<div class="linkinfo">从 ${nm} 网页同步${im.project?" · "+esc(im.project):""}${im.url?` · <a href="${esc(im.url)}" target="_blank" rel="noopener">打开原对话</a>`:""}<br><small>在这里接着聊会由 ${im.src==="claude"?"Claude Code":"Codex"} 回答（带着上面的记录），不会出现在 ${nm} App 里。</small></div>`;}
+  if(S.cur.imported){const im=S.cur.imported;const nm=im.src==="claude"?"Claude":"ChatGPT";const extra=handbackText(S.cur);
+    top+=`<div class="linkinfo">从 ${nm} 网页同步${im.project?" · "+esc(im.project):""}${im.url?` · <a href="${esc(im.url)}" target="_blank" rel="noopener">打开原对话</a>`:""}<br><small>在这里接着聊会由 ${im.src==="claude"?"Claude Code":"Codex"} 回答（带着上面的记录），不会自动出现在 ${nm} App 里。</small>
+      ${extra&&im.url?`<br><button class="hb" id="hb">带回 ${nm} App</button>`:""}</div>`;}
   if(S.cur.parent&&S.tasks.has(S.cur.parent))top+=`<a class="linkinfo" href="javascript:void 0" data-link="${esc(S.cur.parent)}">← 接手自「${esc(S.tasks.get(S.cur.parent).title)}」</a>`;
   M.innerHTML=top+`<div id="evs"></div><div id="typing" class="hidden"><i></i><i></i><i></i></div>`;
   for(const ev of S.cur.events)upsert(ev,false);

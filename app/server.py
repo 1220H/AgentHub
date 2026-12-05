@@ -29,7 +29,7 @@ import webpush
 import urllib.request
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-VERSION = "3.5.2"
+VERSION = "3.5.3"
 IS_WIN = os.name == "nt"
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("AGENTHUB_DATA") or os.path.join(APP_DIR, "data")
@@ -396,6 +396,8 @@ def public_task(t, full=False):
         d["flow"] = {k: v for k, v in t["flow"].items() if k != "transcript"}
     if full:
         d["events"] = t["events"]
+        d["import_n"] = t.get("import_n", 0)
+        d["handback_upto"] = t.get("handback_upto", 0)
     return d
 
 
@@ -3700,7 +3702,9 @@ def import_conv(src, c):
         if t:
             if t["imported"].get("src_updated") == upd and t.get("import_n") == len(evs):
                 return "same"
-            local = t["events"][t.get("import_n", len(t["events"])):]
+            # 用户把在 AgentHub 里聊的内容“带回”了 App：那部分已经在 App 的对话里了，不再保留
+            cut = max(t.get("import_n", len(t["events"])), int(t.pop("handback_upto", 0) or 0))
+            local = t["events"][cut:]
             events = evs + local
             for i, ev in enumerate(events):
                 ev["i"] = i
@@ -4283,6 +4287,11 @@ class Handler(BaseHTTPRequestHandler):
                     else:
                         start_turn(t, prompt, body.get("mode"), body.get("images") or [], body.get("files") or [])
                     return self.send_json(public_task(t))
+                if action == "handback":
+                    with LOCK:
+                        t["handback_upto"] = len(t["events"])
+                        mark_dirty(t)
+                    return self.send_json({"ok": True})
                 if action == "undo":
                     return self.send_json(task_undo(t, int(body.get("i", -1))))
                 if action == "commit":
