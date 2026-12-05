@@ -165,4 +165,35 @@ def send(key, sub, ttl=3600):
     except urllib.error.HTTPError as e:
         return e.code, e.read().decode("utf-8", "replace")[:300]
     except Exception as e:
+        if "CERTIFICATE_VERIFY_FAILED" in str(e) and os.name == "nt":
+            # Windows 的证书库里缺苹果推送服务器的根证书时，Python 不会自己去下载。
+            # 系统自带的 curl.exe 走 Windows 自己的验证，会自动补上缺的根证书（之后 Python 也能用）。
+            return send_with_curl(req)
         return 0, str(e)
+
+
+def send_with_curl(req):
+    import shutil, subprocess, tempfile
+    curl = shutil.which("curl.exe") or os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "curl.exe")
+    if not os.path.isfile(curl):
+        return 0, "证书验证失败，而且找不到 curl.exe"
+    out = os.path.join(tempfile.gettempdir(), "agenthub_push_resp.txt")
+    cmd = [curl, "-s", "-S", "-X", "POST", "--max-time", "20", "-o", out, "-w", "%{http_code}", "--data-binary", ""]
+    for k, v in req.header_items():
+        if k.lower() != "content-length":
+            cmd += ["-H", "%s: %s" % (k, v)]
+    cmd.append(req.full_url)
+    try:
+        p = subprocess.run(cmd, capture_output=True, timeout=30, **({"creationflags": 0x08000000} if os.name == "nt" else {}))
+        code = int((p.stdout or b"0").decode().strip() or 0)
+        body = ""
+        try:
+            with open(out, encoding="utf-8", errors="replace") as f:
+                body = f.read()[:300]
+        except Exception:
+            pass
+        if 200 <= code < 300:
+            return code, "ok"
+        return code, (body or p.stderr.decode("utf-8", "replace"))[:300]
+    except Exception as e:
+        return 0, "curl 失败：%s" % e
