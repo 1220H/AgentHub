@@ -29,7 +29,7 @@ import webpush
 import urllib.request
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-VERSION = "3.5.7"
+VERSION = "3.6.0"
 IS_WIN = os.name == "nt"
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("AGENTHUB_DATA") or os.path.join(APP_DIR, "data")
@@ -925,22 +925,34 @@ def https_disable():
 # ---------------------------------------------------------------- 语音识别（转给 LiveCaption 的 Qwen 服务）
 
 
-def find_asr_token():
-    if CFG.get("asr_token"):
-        return CFG["asr_token"]
+def find_asr_dir():
+    """LiveCaption 识别服务装在哪（里面有 asr_server.py）。"""
+    if CFG.get("asr_dir") and os.path.isfile(os.path.join(CFG["asr_dir"], "asr_server.py")):
+        return CFG["asr_dir"]
     home = os.path.expanduser("~")
     dirs = [os.path.join(home, x) for x in ("LiveCaptionASR", "Desktop/LiveCaptionASR", "Documents/LiveCaptionASR", "LiveCaption")]
     if IS_WIN:
-        dirs += [f"{d}:\\LiveCaptionASR" for d in "CDEF"]
+        for d in "CDEF":
+            dirs += [f"{d}:\\LiveCaptionASR", f"{d}:\\LiveCaptionASR\\LiveCaptionASR"] + glob.glob(f"{d}:\\LiveCaptionASR\\*")
     dirs += glob.glob(os.path.join(home, "*")) + glob.glob(os.path.join(home, "Desktop", "*"))
     for d in dirs:
-        tf = os.path.join(d, "token.txt")
-        if os.path.isfile(tf) and os.path.isfile(os.path.join(d, "asr_server.py")):
-            try:
-                with open(tf, encoding="utf-8-sig") as f:
-                    return f.read().strip()
-            except Exception:
-                pass
+        if os.path.isfile(os.path.join(d, "asr_server.py")):
+            CFG["asr_dir"] = d
+            return d
+    return ""
+
+
+def find_asr_token():
+    if CFG.get("asr_token"):
+        return CFG["asr_token"]
+    d = find_asr_dir()
+    tf = os.path.join(d, "token.txt") if d else ""
+    if tf and os.path.isfile(tf):
+        try:
+            with open(tf, encoding="utf-8-sig") as f:
+                return f.read().strip()
+        except Exception:
+            pass
     return ""
 
 
@@ -966,15 +978,84 @@ def asr_call(path, data=None, timeout=200):
         raise ValueError("连不上语音识别服务（Qwen，端口 8770）：" + str(e))
 
 
+_asr_start_lock = threading.Lock()
+_ASR = {"started": 0}
+
+
+def asr_health(load=False, hold=0):
+    try:
+        return asr_call("/health" + ("?load=1" + ("&hold=%d" % hold if hold else "") if load else ""), None, timeout=4)
+    except Exception:
+        return None
+
+
+def asr_start():
+    """识别服务没在跑：先试开机任务（LiveCaption-Qwen），不行就直接在后台运行 start-qwen-service.bat。"""
+    with _asr_start_lock:
+        if time.time() - _ASR["started"] < 90:
+            return "已在启动中"
+        _ASR["started"] = time.time()
+        if not IS_WIN:
+            return "只支持 Windows"
+        r = subprocess.run(["schtasks", "/run", "/tn", "LiveCaption-Qwen"], capture_output=True, timeout=20, **popen_kwargs())
+        if r.returncode == 0:
+            log("语音识别：启动了开机任务 LiveCaption-Qwen")
+            for _ in range(10):
+                time.sleep(1.5)
+                if asr_health():
+                    return "已通过开机任务启动"
+        d = find_asr_dir()
+        bat = os.path.join(d, "start-qwen-service.bat") if d else ""
+        if not bat or not os.path.isfile(bat):
+            raise ValueError("找不到识别服务（start-qwen-service.bat）。可以在 设置 → 语音输入 里看看路径。")
+        subprocess.Popen(["cmd.exe", "/c", bat], cwd=d, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         close_fds=True, creationflags=0x00000008 | 0x00000200 | 0x08000000)
+        log("语音识别：在后台运行了", bat)
+        return "已在后台启动"
+
+
+def asr_warm(hold=20):
+    """手机点麦克风时调用：服务没开就开起来，并让它马上加载模型。"""
+    if not find_asr_token():
+        return {"state": "error", "msg": "没找到识别服务（LiveCaptionASR 文件夹里的 token.txt）"}
+    h = asr_health(load=True, hold=hold)
+    if h is None:
+        how = asr_start()
+        for _ in range(20):
+            time.sleep(1.5)
+            h = asr_health(load=True, hold=hold)
+            if h is not None:
+                break
+        if h is None:
+            return {"state": "starting", "msg": "识别服务正在启动（%s）" % how}
+    return {"state": h.get("state") or "?", "msg": h.get("msg") or ""}
+
+
+def asr_wait_ready(limit=150):
+    if not find_asr_token():
+        raise ValueError("没找到语音识别服务的口令（LiveCaptionASR 文件夹里的 token.txt）。可以在设置 → 语音输入 里手动填。")
+    t0 = time.time()
+    while time.time() - t0 < limit:
+        h = asr_health(load=True, hold=20)
+        if h is None:
+            try:
+                asr_start()
+            except ValueError:
+                raise
+        elif h.get("state") == "ready":
+            return
+        elif h.get("state") == "error":
+            raise ValueError("识别模型加载失败：" + str(h.get("msg") or ""))
+        time.sleep(2)
+    raise ValueError("识别服务还没准备好（模型加载超过 %d 秒），稍后再试" % limit)
+
+
 def asr_transcribe(b64, lang=""):
     import base64
     raw = base64.b64decode(b64.split(",", 1)[-1])
     if len(raw) < 1600:
         raise ValueError("录音太短")
-    try:
-        asr_call("/health?load=1", None, timeout=10)
-    except Exception:
-        pass
+    asr_wait_ready()
     hint = {"zh": "中文普通话。", "en": "English."}.get(lang, "")
     r = asr_call("/transcribe?p=" + quote(hint), raw)
     if r.get("error"):
@@ -4140,6 +4221,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(https_disable())
             if path == "/api/asr":
                 return self.send_json({"text": asr_transcribe(body.get("data", ""), body.get("lang", ""))})
+            if path == "/api/asr/warm":
+                return self.send_json(asr_warm())
             if path == "/api/asr/config":
                 if "asr_token" in body:
                     CFG["asr_token"] = str(body["asr_token"] or "").strip()

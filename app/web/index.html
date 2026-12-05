@@ -975,17 +975,24 @@ async function doHandoff(agent,text,images,files){
 }
 
 // ================= 语音输入 =================
+// 点麦克风时先叫醒宿舍电脑上的识别服务（没开就帮你开，并提前加载模型），边录音边准备
+function asrWarm(){
+  S.asrReady=false;
+  api("/api/asr/warm","POST",{}).then(r=>{S.asrReady=r.state==="ready";
+    if(!S.asrReady&&S.rec)toast(r.state==="starting"?"正在启动识别服务…你可以先说":"正在加载识别模型（约半分钟）…你可以先说",4000);}).catch(()=>{});
+}
 async function toggleRec(){
   const btn=$("#mic");
   if(S.rec){S.rec.stop();return;}
   if(!window.isSecureContext||!navigator.mediaDevices||!window.MediaRecorder){
     return toast("语音输入要先开启 HTTPS：设置 → HTTPS，然后用新地址打开",4500);}
+  asrWarm();
   let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:true});}catch(e){return toast("没有麦克风权限："+e.message);}
   const mime=["audio/mp4","audio/webm;codecs=opus","audio/webm"].find(m=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(m))||"";
   const rec=new MediaRecorder(stream,mime?{mimeType:mime}:{});const chunks=[];S.rec=rec;
   rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
   rec.onstop=async()=>{stream.getTracks().forEach(x=>x.stop());S.rec=null;btn.classList.remove("rec");btn.classList.add("busy");
-    toast("识别中…（第一次要加载模型，可能要半分钟）",30000);
+    toast(S.asrReady?"识别中…":"识别中…（识别服务刚启动，第一次要等半分钟左右）",60000);
     try{const blob=new Blob(chunks,{type:rec.mimeType||mime||"audio/mp4"});const pcm=await toPcm16k(blob);
       const r=await api("/api/asr","POST",{data:f32ToB64(pcm),lang:store.get("asr_lang","")});
       const ta=$("#ta");ta.value=(ta.value?ta.value.replace(/\s*$/," "):"")+(r.text||"");autosize();updSend();store.set("draft_"+(S.cur?S.cur.id:"new"),ta.value);
@@ -1321,7 +1328,7 @@ async function voiceMode(){
   try{if(window.speechSynthesis){const u=new SpeechSynthesisUtterance(" ");u.volume=0;speechSynthesis.speak(u);}}catch(e){}
   const AC=window.AudioContext||window.webkitAudioContext;VM.ac=new AC();const src=VM.ac.createMediaStreamSource(VM.stream);
   VM.an=VM.ac.createAnalyser();VM.an.fftSize=1024;src.connect(VM.an);VM.buf=new Float32Array(VM.an.fftSize);
-  VM.on=true;vmUI();vmListen();
+  VM.on=true;vmUI();asrWarm();vmListen();
 }
 function vmRms(){VM.an.getFloatTimeDomainData(VM.buf);let s=0;for(const v of VM.buf)s+=v*v;return Math.sqrt(s/VM.buf.length);}
 function vmListen(){
