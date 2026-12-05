@@ -825,7 +825,8 @@ async function quotaSheet(refresh){
   draw();S.qOpen=true;
   if(refresh){try{S.quota=await api("/api/quota?refresh=1");if($("#sheet").classList.contains("on")&&S.qOpen){draw();S.qOpen=true;}}catch(e){toast(e.message);}}
 }
-function settingsSheet(){
+function settingsSheet(fresh){
+  if(!fresh)loadInfo().then(()=>{if($("#sheet").classList.contains("on")&&$("#sheet h3")&&$("#sheet h3").textContent==="设置")settingsSheet(true);}).catch(()=>{});
   const i=S.info||{agents:{}};const row=(k,v)=>`<div><span>${k}</span><span>${esc(v||"—")}</span></div>`;
   const R=(id,icon,color,label,sub,val)=>`<button class="row" id="${id}"><span class="tile" style="background:${color}">${I(icon)}</span><span class="lb">${label}${sub?`<small>${sub}</small>`:""}</span>${val?`<span class="vv">${val}</span>`:""}<span class="ch">${SF.chev}</span></button>`;
   const upd=S.upd&&S.upd.has_new?`<span class="newdot">v${esc(S.upd.latest)}</span>`:"";
