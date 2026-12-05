@@ -29,7 +29,7 @@ import webpush
 import urllib.request
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-VERSION = "3.4.2"
+VERSION = "3.4.3"
 IS_WIN = os.name == "nt"
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("AGENTHUB_DATA") or os.path.join(APP_DIR, "data")
@@ -3531,8 +3531,13 @@ def http_get(url, timeout=60):
 def check_update():
     u = upd_cfg()
     try:
-        raw = http_get("https://raw.githubusercontent.com/%s/%s/version.json?t=%d" % (u["repo"], u["branch"], int(time.time())), 30)
-        info = json.loads(raw.decode("utf-8"))
+        try:   # 先用 GitHub API（没有缓存延迟），不行再用 raw（有约 5 分钟缓存）
+            import base64
+            j = json.loads(http_get("https://api.github.com/repos/%s/contents/version.json?ref=%s" % (u["repo"], u["branch"]), 30).decode("utf-8"))
+            info = json.loads(base64.b64decode(j["content"]).decode("utf-8"))
+        except Exception:
+            raw = http_get("https://raw.githubusercontent.com/%s/%s/version.json?t=%d" % (u["repo"], u["branch"], int(time.time())), 30)
+            info = json.loads(raw.decode("utf-8"))
         UPDATE.update({"latest": info.get("version", ""), "notes": info.get("notes", ""), "checked": time.time(), "error": ""})
     except Exception as e:
         UPDATE.update({"checked": time.time(), "error": str(e)[:200]})

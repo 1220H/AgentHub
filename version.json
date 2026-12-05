@@ -1,4 +1,4 @@
 {
-  "version": "3.4.2",
-  "notes": "v3.4.2：同步扩展改放到 E 盘（E:\\AIData\\agenthub-extension），C 盘里的旧 extension 文件夹会自动删掉。"
+  "version": "3.4.3",
+  "notes": "v3.4.3：同步扩展改放到 E 盘（E:\\AIData\\agenthub-extension），C 盘里的旧 extension 文件夹会自动删掉；检查更新不再有几分钟的延迟。"
 }
