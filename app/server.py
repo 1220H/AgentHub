@@ -29,7 +29,7 @@ import webpush
 import urllib.request
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-VERSION = "3.4.0"
+VERSION = "3.4.1"
 IS_WIN = os.name == "nt"
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("AGENTHUB_DATA") or os.path.join(APP_DIR, "data")
@@ -3608,6 +3608,38 @@ def ext_version():
         return ""
 
 
+def ensure_extension(force=False):
+    """旧版本的更新程序不会解压 extension 文件夹：缺了就从 GitHub 补下来。"""
+    if not force and os.path.isfile(os.path.join(EXT_DIR, "manifest.json")):
+        return {"ok": True, "dir": EXT_DIR, "version": ext_version()}
+    import io, zipfile
+    u = upd_cfg()
+    data = http_get("https://codeload.github.com/%s/zip/refs/heads/%s" % (u["repo"], u["branch"]), 180)
+    z = zipfile.ZipFile(io.BytesIO(data))
+    n_written = 0
+    for n in z.namelist():
+        parts = n.split("/")
+        if len(parts) > 2 and parts[1] == "extension" and not n.endswith("/") and ".." not in parts:
+            dst = os.path.join(EXT_DIR, *parts[2:])
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            with open(dst, "wb") as f:
+                f.write(z.read(n))
+            n_written += 1
+    log("下载了同步扩展", n_written, "个文件到", EXT_DIR)
+    return {"ok": n_written > 0, "dir": EXT_DIR, "version": ext_version()}
+
+
+def ensure_extension_bg():
+    time.sleep(15)
+    for _ in range(5):
+        try:
+            if ensure_extension().get("ok"):
+                return
+        except Exception as e:
+            log("下载同步扩展失败", e)
+        time.sleep(600)
+
+
 def find_imported(src, ext_id):
     with LOCK:
         for t in TASKS.values():
@@ -4075,6 +4107,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"ok": True, "result": res})
             if path == "/api/import/status":
                 return self.send_json(sync_report(body))
+            if path == "/api/sync/fetch_ext":
+                return self.send_json(ensure_extension(force=True))
             if path == "/api/sync/config":
                 c = CFG.setdefault("sync", {})
                 for k in ("claude", "chatgpt"):
@@ -4305,6 +4339,7 @@ def main():
     threading.Thread(target=auto_migrate, daemon=True).start()
     threading.Thread(target=update_loop, daemon=True).start()
     threading.Thread(target=sync_watchdog, daemon=True).start()
+    threading.Thread(target=ensure_extension_bg, daemon=True).start()
     srv = None
     for attempt in range(30):
         try:

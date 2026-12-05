@@ -1367,12 +1367,14 @@ async function syncSheet(){
     <ol class="steps">
       <li>在宿舍电脑的 <b>Edge</b> 地址栏打开 <code>edge://extensions</code></li>
       <li>打开左边的 <b>开发人员模式</b>，点 <b>加载解压缩的扩展</b></li>
-      <li>选这个文件夹：<code>${esc(r.ext_dir)}</code> <button class="lnk" id="cpx">复制路径</button></li>
+      <li>选这个文件夹：<code>${esc(r.ext_dir)}</code> <button class="lnk" id="cpx">复制路径</button>
+        ${r.ext_version?"":`<br><span style="color:var(--red)">电脑上还没有这个文件夹。</span> <button class="lnk" id="fex">现在下载</button>`}</li>
       <li>在同一个 Edge 里登录 <b>claude.ai</b> 和 <b>chatgpt.com</b>（登录过就不用）</li>
       <li>点工具栏上的 AgentHub 图标 → <b>立即同步</b>。第一次对话多会比较久，之后每 ${cfg.interval_min} 分钟自动同步。</li>
     </ol>
     <div class="crumb" style="text-align:left">扩展 ${r.ext_version?"v"+esc(r.ext_version):""} 会跟着 AgentHub 的一键更新自动更新。Edge 要一直开着（可以最小化）。</div>`,
   s=>{$("#sgp").value=(cfg.chatgpt_projects||[]).join("\n");$("#cpx").onclick=()=>copyText(r.ext_dir);
+    if($("#fex"))$("#fex").onclick=async()=>{$("#fex").textContent="下载中…";try{const x=await api("/api/sync/fetch_ext","POST",{});toast(x.ok?"已下载到 "+x.dir:"下载失败",4000);syncSheet();}catch(e){toast(e.message,4000);$("#fex").textContent="重试";}};
     $("#ssv").onclick=async()=>{try{await api("/api/sync/config","POST",{claude:$("#sc").checked,chatgpt:$("#sg").checked,chatgpt_projects:$("#sgp").value.split("\n").map(x=>x.trim()).filter(Boolean)});toast("已保存，下次同步生效");}catch(e){toast(e.message);}};});
 }
 
