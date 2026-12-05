@@ -29,7 +29,7 @@ import webpush
 import urllib.request
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-VERSION = "3.7.0"
+VERSION = "3.8.0"
 IS_WIN = os.name == "nt"
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("AGENTHUB_DATA") or os.path.join(APP_DIR, "data")
@@ -3818,7 +3818,8 @@ def update_loop():
 
 # ---------------------------------------------------------------- 同步 Claude / ChatGPT 网页聊天记录（Edge 扩展发过来）
 
-SYNC_SRC = {"claude": {"name": "Claude", "agent": "claude"}, "chatgpt": {"name": "ChatGPT", "agent": "codex"}}
+SYNC_SRC = {"claude": {"name": "Claude", "agent": "claude"}, "chatgpt": {"name": "ChatGPT", "agent": "codex"},
+            "antigravity": {"name": "Antigravity", "agent": "agy"}}
 OLD_EXT_DIR = os.path.join(os.path.dirname(APP_DIR), "extension")
 
 
@@ -4003,7 +4004,7 @@ def sync_watchdog():
     while True:
         now = time.time()
         changed = False
-        seen = [st.get("seen", 0) for src, st in sync_state().items() if src in SYNC_SRC and st.get("seen")]
+        seen = [st.get("seen", 0) for src, st in sync_state().items() if src in ("claude", "chatgpt") and st.get("seen")]
         if IS_WIN and seen and now - max(seen) > 45 * 60 and (CFG.get("sync") or {}).get("auto_edge", True):
             try:
                 if not edge_running():
@@ -4011,7 +4012,7 @@ def sync_watchdog():
             except Exception as e:
                 log("启动 Edge 失败", e)
         for src, st in list(sync_state().items()):
-            if src not in SYNC_SRC or not st.get("seen") or not (CFG.get("sync") or {}).get(src, True):
+            if src not in SYNC_SRC or src == "antigravity" or not st.get("seen") or not (CFG.get("sync") or {}).get(src, True):
                 continue
             if now - st["seen"] > 3 * 3600 and not st.get("alerted"):
                 st["alerted"] = True
@@ -4033,9 +4034,310 @@ def sync_status():
             if im:
                 counts[im["src"]] = counts.get(im["src"], 0) + 1
     return {"state": sync_state(), "counts": counts, "ext_version": ext_version(), "ext_dir": ext_dir(),
-            "settings": {"claude": cfg.get("claude", True), "chatgpt": cfg.get("chatgpt", True),
+            "settings": {"claude": cfg.get("claude", True), "chatgpt": cfg.get("chatgpt", True), "antigravity": cfg.get("antigravity", True),
                          "chatgpt_projects": cfg.get("chatgpt_projects", ["UEA", "UEA2"]),
                          "interval_min": cfg.get("interval_min", 30)}}
+
+
+# ---------------------------------------------------------------- Antigravity 桌面版对话同步（读本机 Antigravity 的语言服务）
+
+def ag_language_servers():
+    """找正在运行的 Antigravity language_server 进程，拿到端口和 CSRF 口令（Antigravity 开着时才有）。"""
+    if not IS_WIN:
+        return []
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command",
+                            "Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'language_server*' } | "
+                            "Select-Object ProcessId, CommandLine | ConvertTo-Json"],
+                           capture_output=True, timeout=20, **popen_kwargs())
+        data = json.loads((r.stdout or b"").decode("utf-8", "replace") or "[]")
+    except Exception:
+        return []
+    if isinstance(data, dict):
+        data = [data]
+    procs = []
+    for p in data or []:
+        cmd = p.get("CommandLine") or ""
+        m = re.search(r"--csrf_token[ =](\S+)", cmd)
+        if p.get("ProcessId") and m:
+            procs.append({"pid": int(p["ProcessId"]), "csrf": m.group(1).strip('"')})
+    if not procs:
+        return []
+    try:
+        ns = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, timeout=15, **popen_kwargs())
+        lines = (ns.stdout or b"").decode("utf-8", "replace").splitlines()
+    except Exception:
+        return []
+    eps = []
+    for pr in procs:
+        for line in lines:
+            parts = line.split()
+            if len(parts) >= 5 and parts[-1] == str(pr["pid"]) and "LISTEN" in line.upper():
+                m = re.search(r"127\.0\.0\.1:(\d+)", parts[1])
+                if m:
+                    eps.append({"port": int(m.group(1)), "csrf": pr["csrf"]})
+    return eps
+
+
+def ag_call(ep, method, params=None, timeout=15):
+    import ssl
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    req = urllib.request.Request("https://localhost:%d/exa.language_server_pb.LanguageServerService/%s" % (ep["port"], method),
+                                 data=json.dumps(params or {}).encode(), method="POST",
+                                 headers={"Content-Type": "application/json", "Connect-Protocol-Version": "1",
+                                          "X-Codeium-Csrf-Token": ep["csrf"]})
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=ctx))
+        with opener.open(req, timeout=timeout) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except Exception:
+        return None
+
+
+def _iso_ts(v):
+    if not v:
+        return 0
+    try:
+        import datetime
+        v = str(v).replace("Z", "+00:00")
+        if "." in v:  # 纳秒精度截到微秒
+            head, tail = v.split(".", 1)
+            frac = re.match(r"\d+", tail).group(0)
+            v = head + "." + frac[:6] + tail[len(frac):]
+        return datetime.datetime.fromisoformat(v).timestamp()
+    except Exception:
+        return 0
+
+
+def ag_steps_to_messages(steps):
+    out = []
+    for s in steps or []:
+        typ = s.get("type", "")
+        ts = _iso_ts((s.get("metadata") or {}).get("createdAt"))
+        if typ == "CORTEX_STEP_TYPE_USER_INPUT":
+            txt = (s.get("userInput") or {}).get("userResponse") or ""
+            if txt:
+                out.append({"role": "user", "text": txt, "t": ts})
+        elif typ == "CORTEX_STEP_TYPE_PLANNER_RESPONSE":
+            pr = s.get("plannerResponse") or {}
+            txt = pr.get("modifiedResponse") or pr.get("response") or ""
+            if txt:
+                if out and out[-1]["role"] == "assistant":
+                    out[-1]["text"] += "\n\n" + txt
+                else:
+                    out.append({"role": "assistant", "text": txt, "t": ts})
+    return out
+
+
+def sync_antigravity():
+    """Antigravity 开着时，把它的对话同步进来；没开就跳过。"""
+    if not (CFG.get("sync") or {}).get("antigravity", True):
+        return {"skipped": "关闭了"}
+    eps = [ep for ep in ag_language_servers() if ag_call(ep, "GetAllCascadeTrajectories", timeout=5) is not None]
+    if not eps:
+        st = sync_state().setdefault("antigravity", {"fails": 0})
+        st["note"] = "Antigravity 没开着，打开它后会自动同步"
+        return {"skipped": "Antigravity 没开着"}
+    summaries, owner = {}, {}
+    for ep in eps:
+        r = ag_call(ep, "GetAllCascadeTrajectories", timeout=10) or {}
+        for cid, info in (r.get("trajectorySummaries") or {}).items():
+            if cid not in summaries:
+                summaries[cid], owner[cid] = info, ep
+    seen = CFG.setdefault("ag_seen", {})
+    changed = [(cid, info) for cid, info in summaries.items() if seen.get(cid) != info.get("lastModifiedTime")]
+    changed.sort(key=lambda x: x[1].get("lastModifiedTime", ""), reverse=True)
+    done = 0
+    for cid, info in changed[:80]:
+        r = ag_call(owner[cid], "GetCascadeTrajectorySteps",
+                    {"cascadeId": cid, "startIndex": 0, "endIndex": int(info.get("stepCount") or 1000) + 10}, timeout=40)
+        if r is None:
+            continue
+        msgs = ag_steps_to_messages(r.get("steps") or r.get("messages") or [])
+        if msgs:
+            import_conv("antigravity", {"id": cid, "title": info.get("summary") or "", "messages": msgs,
+                                        "updated": _iso_ts(info.get("lastModifiedTime")), "created": _iso_ts(info.get("createdTime"))})
+        seen[cid] = info.get("lastModifiedTime")
+        done += 1
+    save_config()
+    sync_report({"source": "antigravity", "ok": True, "stats": {"listed": len(summaries), "updated": done,
+                                                                 "pending": max(0, len(changed) - done)}})
+    return {"listed": len(summaries), "updated": done}
+
+
+def antigravity_loop():
+    time.sleep(90)
+    while True:
+        try:
+            sync_antigravity()
+        except Exception as e:
+            log("Antigravity 同步出错", e)
+        time.sleep(15 * 60)
+
+
+# ---------------------------------------------------------------- 用量统计（Token / 估算成本 / 每日活动）
+
+# 单价：美元 / 百万 token（输入, 输出），按公开 API 价粗略估算；可以在 config.json 的 "prices" 里改
+DEFAULT_PRICES = {"claude": [3.0, 15.0], "codex": [1.25, 10.0], "agy": [3.0, 15.0]}
+USAGE = {"days": {}, "files": {}, "built": 0}
+_usage_lock = threading.Lock()
+USAGE_PATH = os.path.join(DATA_DIR, "usage_cache.json")
+
+
+def _day(ts):
+    return time.strftime("%Y-%m-%d", time.localtime(ts))
+
+
+def _add(days, agent, day, inp, out):
+    d = days.setdefault(agent, {}).setdefault(day, [0, 0])
+    d[0] += int(inp or 0)
+    d[1] += int(out or 0)
+
+
+def scan_codex_file(path):
+    res = {}
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if '"token_count"' not in line:
+                    continue
+                try:
+                    o = json.loads(line)
+                except Exception:
+                    continue
+                p = o.get("payload") or {}
+                info = p.get("info") or {}
+                last = info.get("last_token_usage") or {}
+                if not last:
+                    continue
+                ts = _iso_ts(o.get("timestamp")) or os.path.getmtime(path)
+                inp = (last.get("input_tokens") or 0)
+                _add(res, "codex", _day(ts), inp, (last.get("output_tokens") or 0) + (last.get("reasoning_output_tokens") or 0))
+    except Exception:
+        pass
+    return res.get("codex", {})
+
+
+def scan_claude_file(path, seen_ids):
+    res = {}
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if '"usage"' not in line:
+                    continue
+                try:
+                    o = json.loads(line)
+                except Exception:
+                    continue
+                m = o.get("message") or {}
+                u = m.get("usage") or {}
+                if not u or o.get("type") != "assistant":
+                    continue
+                mid = m.get("id") or o.get("uuid")
+                if mid in seen_ids:
+                    continue
+                seen_ids.add(mid)
+                ts = _iso_ts(o.get("timestamp")) or os.path.getmtime(path)
+                inp = (u.get("input_tokens") or 0) + (u.get("cache_creation_input_tokens") or 0) + (u.get("cache_read_input_tokens") or 0)
+                _add(res, "claude", _day(ts), inp, u.get("output_tokens") or 0)
+    except Exception:
+        pass
+    return res.get("claude", {})
+
+
+def build_usage(force=False):
+    """增量扫描：只重读有变化的日志文件。"""
+    with _usage_lock:
+        if not force and time.time() - USAGE["built"] < 300:
+            return USAGE
+        if not USAGE["files"]:
+            try:
+                with open(USAGE_PATH, encoding="utf-8") as f:
+                    USAGE.update(json.load(f))
+            except Exception:
+                pass
+        files = USAGE["files"]
+        live = set()
+        cands = [("codex", p) for p in glob.glob(os.path.join(codex_home(), "sessions", "**", "*.jsonl"), recursive=True)]
+        cands += [("claude", p) for p in glob.glob(os.path.join(os.path.expanduser("~"), ".claude", "projects", "*", "*.jsonl"))]
+        for agent, p in cands:
+            live.add(p)
+            try:
+                stt = os.stat(p)
+            except OSError:
+                continue
+            key = "%d:%d" % (stt.st_size, int(stt.st_mtime))
+            if files.get(p, {}).get("key") == key:
+                continue
+            days = scan_codex_file(p) if agent == "codex" else scan_claude_file(p, set())
+            files[p] = {"key": key, "agent": agent, "days": days}
+        for p in list(files):
+            if p not in live:
+                files.pop(p)
+        # Gemini：用 AgentHub 自己记下的每轮用量
+        agy = {}
+        with LOCK:
+            for t in TASKS.values():
+                for ev in t["events"]:
+                    if ev.get("kind") == "result" and ev.get("agent") == "agy":
+                        u = ev.get("usage") or {}
+                        _add(agy, "agy", _day(ev.get("t") or t["updated"]), u.get("input_tokens"), u.get("output_tokens"))
+        days = {"agy": agy.get("agy", {})}
+        for p, rec in files.items():
+            for day, (i, o) in rec["days"].items():
+                _add(days, rec["agent"], day, i, o)
+        USAGE["days"] = days
+        USAGE["built"] = time.time()
+        try:
+            with open(USAGE_PATH, "w", encoding="utf-8") as f:
+                json.dump({"files": files}, f)
+        except Exception:
+            pass
+        return USAGE
+
+
+def usage_report(force=False):
+    u = build_usage(force)
+    prices = dict(DEFAULT_PRICES)
+    prices.update(CFG.get("prices") or {})
+    today = _day(time.time())
+    last30 = [_day(time.time() - 86400 * k) for k in range(29, -1, -1)]
+    out = {}
+    for agent in ("codex", "claude", "agy"):
+        days = u["days"].get(agent, {})
+        pi, po = prices.get(agent, [0, 0])
+        cost = lambda io: (io[0] * pi + io[1] * po) / 1e6
+        tot = lambda io: io[0] + io[1]
+        out[agent] = {
+            "today": tot(days.get(today, [0, 0])),
+            "d30": sum(tot(days.get(d, [0, 0])) for d in last30),
+            "total": sum(tot(v) for v in days.values()),
+            "cost30": round(sum(cost(days.get(d, [0, 0])) for d in last30), 2),
+            "cost_today": round(cost(days.get(today, [0, 0])), 2),
+            "bars": [round(cost(days.get(d, [0, 0])), 3) for d in last30],
+            "heat": {d: tot(v) for d, v in days.items()},
+            "price": [pi, po],
+            "source": {"codex": "Codex 本机记录", "claude": "Claude Code 本机记录", "agy": "AgentHub 里的 Gemini 对话"}[agent],
+        }
+    return {"agents": out, "built": u["built"], "today": today}
+
+
+def neon_watch():
+    """Antigravity 里出现 Neon 模型时提醒一次（学生优惠的账号现在可能还没有）。"""
+    time.sleep(300)
+    while True:
+        try:
+            if TOOLS.get("agy", {}).get("path"):
+                detect_agy_models(TOOLS["agy"]["path"])
+                if any("neon" in m for m in AGY_MODELS) and not CFG.get("neon_notified"):
+                    CFG["neon_notified"] = True
+                    save_config()
+                    notify_async("Gemini 4 Neon 可以用了", "Antigravity 里已经能选 Neon：在 AgentHub 里选 Gemini → 模型 就能用。", force=True)
+        except Exception as e:
+            log("检查 Neon 失败", e)
+        time.sleep(6 * 3600)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -4253,6 +4555,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(storage_report())
         if path == "/api/sync":
             return self.send_json(sync_status())
+        if path == "/api/usage":
+            return self.send_json(usage_report((qs.get("force") or ["0"])[0] == "1"))
         if path == "/api/update":
             return self.send_json(check_update() if (qs.get("check") or ["0"])[0] == "1" else update_status())
         if path == "/api/schedules":
@@ -4373,11 +4677,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"ok": True, "result": res})
             if path == "/api/import/status":
                 return self.send_json(sync_report(body))
+            if path == "/api/sync/antigravity":
+                return self.send_json(sync_antigravity())
             if path == "/api/sync/fetch_ext":
                 return self.send_json(ensure_extension(force=True))
             if path == "/api/sync/config":
                 c = CFG.setdefault("sync", {})
-                for k in ("claude", "chatgpt"):
+                for k in ("claude", "chatgpt", "antigravity"):
                     if k in body:
                         c[k] = bool(body[k])
                 if isinstance(body.get("chatgpt_projects"), list):
@@ -4622,6 +4928,9 @@ def main():
     threading.Thread(target=update_loop, daemon=True).start()
     threading.Thread(target=sync_watchdog, daemon=True).start()
     threading.Thread(target=ensure_extension_bg, daemon=True).start()
+    threading.Thread(target=antigravity_loop, daemon=True).start()
+    threading.Thread(target=neon_watch, daemon=True).start()
+    threading.Thread(target=lambda: (time.sleep(30), build_usage(True)), daemon=True).start()
     srv = None
     for attempt in range(30):
         try:
