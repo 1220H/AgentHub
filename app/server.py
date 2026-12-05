@@ -29,7 +29,7 @@ import webpush
 import urllib.request
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-VERSION = "3.8.1"
+VERSION = "3.8.2"
 IS_WIN = os.name == "nt"
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("AGENTHUB_DATA") or os.path.join(APP_DIR, "data")
@@ -2870,7 +2870,7 @@ STATIC = {
 
 # ================================================================ v3.2：Siri / 分享 / 改动快照 / 定时任务 / 导出
 
-VOICE_HINT = "（这是语音对话，回答会被朗读出来：请用口语、简短地回答，一般不超过 120 字；不要用 Markdown、表格、代码块、链接和表情。）\n\n"
+VOICE_HINT = "（这是语音对话，回答会被朗读出来：请用口语、简短地回答，一般不超过 120 字；不要用 Markdown、表格、代码块、链接和表情。要快：能直接回答就直接回答，不要先说“我看看”之类的过渡话，除非确实需要，不要联网搜索、不要运行命令。）\n\n"
 
 
 def speech_text(s, limit=700):
@@ -2896,6 +2896,19 @@ def full_last_text(t):
             if ev.get("kind") == "text" and not ev.get("sub") and not ev.get("hidden"):
                 out.append(str(ev.get("text") or ""))
     return "\n".join(reversed(out))
+
+
+SIRI_EFFORT = "low"  # Siri 要快：最低思考强度
+
+
+def final_text(t):
+    with LOCK:
+        for ev in reversed(t["events"]):
+            if ev.get("kind") == "user" and not ev.get("hidden"):
+                break
+            if ev.get("kind") == "text" and not ev.get("sub") and not ev.get("hidden") and str(ev.get("text") or "").strip():
+                return str(ev.get("text"))
+    return ""
 
 
 def pick_agent_name(v, default):
@@ -2926,19 +2939,20 @@ def siri_ask(body):
     fresh = bool(body.get("new")) or not t or t.get("flow") or (time.time() - t.get("updated", 0) > 30 * 60) \
         or t["status"] in ("running", "starting", "waiting")
     if fresh:
-        t = new_task(agent, "", "", "聊天", chat_dir(), "plan", text, "chat")
+        t = new_task(agent, "", SIRI_EFFORT, "聊天", chat_dir(), "plan", text, "chat")
         t["title"] = "Siri：" + t["title"]
         t["voice"] = True
         CFG["siri_task"] = t["id"]
         save_config()
     elif agent != t["agent"]:
         switch_in_place(t, agent)
+    t["effort"] = SIRI_EFFORT
     t["force_notify"] = True
     start_turn(t, VOICE_HINT + text, None, (), (), shown=text)
     done = wait_task(t, wait)
     if not done:
         return {"speech": "%s还在处理，好了会推送给你。" % AGENT_NAMES[t["agent"]], "done": False, "task": t["id"]}
-    ans = speech_text(full_last_text(t))
+    ans = speech_text(final_text(t) or full_last_text(t))
     if t["status"] != "done" and not ans:
         return {"speech": "出错了，打开 AgentHub 看看吧。", "done": True, "task": t["id"]}
     return {"speech": ans or "好了。", "done": True, "task": t["id"], "agent": t["agent"]}
