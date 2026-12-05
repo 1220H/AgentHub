@@ -29,7 +29,7 @@ import webpush
 import urllib.request
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-VERSION = "3.5.0"
+VERSION = "3.5.1"
 IS_WIN = os.name == "nt"
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("AGENTHUB_DATA") or os.path.join(APP_DIR, "data")
@@ -3517,7 +3517,7 @@ UPDATE = {"latest": "", "notes": "", "checked": 0, "error": "", "notified": ""}
 
 
 def upd_cfg():
-    u = {"repo": "1220H/AgentHub", "branch": "main", "auto": False, "check_hours": 4}
+    u = {"repo": "1220H/AgentHub", "branch": "main", "auto": False, "check_minutes": 10}
     u.update(CFG.get("update") or {})
     return u
 
@@ -3600,7 +3600,8 @@ def update_loop():
                     notify_async("AgentHub 有新版本 v" + st["latest"], ((st["notes"] or "") + "\n打开 设置 → 检查更新 → 更新")[:250], force=True)
         except Exception as e:
             log("检查更新出错", e)
-        time.sleep(max(1, upd_cfg()["check_hours"]) * 3600)
+        # 每 10 分钟查一次（GitHub 不登录每小时允许 60 次，够用）
+        time.sleep(max(5, int(upd_cfg().get("check_minutes") or 10)) * 60)
 
 
 # ---------------------------------------------------------------- 同步 Claude / ChatGPT 网页聊天记录（Edge 扩展发过来）
@@ -4147,6 +4148,17 @@ class Handler(BaseHTTPRequestHandler):
                 if "auto" in body:
                     u["auto"] = bool(body["auto"])
                 save_config()
+                if u.get("auto"):
+                    def now_check():
+                        try:
+                            st = check_update()
+                            if st["has_new"] and not busy():
+                                notify_async("AgentHub 已自动更新到 v" + st["latest"], (st["notes"] or "")[:200], force=True)
+                                time.sleep(3)
+                                install_from_github()
+                        except Exception as e:
+                            log("自动更新失败", e)
+                    threading.Thread(target=now_check, daemon=True).start()
                 return self.send_json(update_status())
             if path == "/api/storage/migrate":
                 return self.send_json(storage_migrate())
