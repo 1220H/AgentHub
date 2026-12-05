@@ -29,7 +29,7 @@ import webpush
 import urllib.request
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-VERSION = "3.8.2"
+VERSION = "3.9.0"
 IS_WIN = os.name == "nt"
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("AGENTHUB_DATA") or os.path.join(APP_DIR, "data")
@@ -161,6 +161,7 @@ DEFAULT_CONFIG = {
     "auto_failover": True,
     "checkpoints": True,
     "siri_agent": "codex",
+    "wake": {"url": "", "no_sleep": False},
     "schedules": [],
     "fallback_order": ["claude", "codex", "agy"],
     "asr_url": "http://127.0.0.1:8770",
@@ -4338,6 +4339,55 @@ def usage_report(force=False):
     return {"agents": out, "built": u["built"], "today": today}
 
 
+# ---------------------------------------------------------------- 唤醒 / 防睡眠
+MACS = []
+
+
+def detect_macs():
+    """电脑的有线/无线网卡 MAC，给“网络唤醒”用。"""
+    global MACS
+    if not IS_WIN:
+        return MACS
+    try:
+        ps = ("Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | "
+              "Select-Object Name,InterfaceDescription,MacAddress,MediaType | ConvertTo-Json -Compress")
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True,
+                           timeout=20, creationflags=0x08000000)
+        data = json.loads(r.stdout or "[]")
+        if isinstance(data, dict):
+            data = [data]
+        out = []
+        for a in data:
+            mac = str(a.get("MacAddress") or "").replace("-", ":").upper()
+            if mac:
+                wired = "802.3" in str(a.get("MediaType") or "") and "wi" not in str(a.get("Name") or "").lower()
+                out.append({"name": a.get("Name") or "", "desc": a.get("InterfaceDescription") or "", "mac": mac, "wired": wired})
+        out.sort(key=lambda x: not x["wired"])
+        MACS = out
+    except Exception as e:
+        log("读取网卡 MAC 失败", e)
+    return MACS
+
+
+def keep_awake_loop():
+    """有任务在跑（或设置了“保持不睡眠”）时不让电脑睡眠；屏幕照常关。"""
+    if not IS_WIN:
+        return
+    import ctypes
+    ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
+    last = None
+    while True:
+        try:
+            busy = any(t.get("status") in ("running", "starting", "waiting") for t in list(TASKS.values()))
+            want = bool((CFG.get("wake") or {}).get("no_sleep")) or busy
+            if want != last:
+                ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS | (ES_SYSTEM_REQUIRED if want else 0))
+                last = want
+        except Exception as e:
+            log("防睡眠设置失败", e)
+        time.sleep(20)
+
+
 def neon_watch():
     """Antigravity 里出现 Neon 模型时提醒一次（学生优惠的账号现在可能还没有）。"""
     time.sleep(300)
@@ -4478,6 +4528,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"error": "口令不对"}, 401)
         if path == "/api/stream":
             return self.stream()
+        if path == "/api/ping":
+            return self.send_json({"ok": True, "version": VERSION})
         if path == "/api/info":
             return self.send_json({
                 "version": VERSION, "host": socket.gethostname(),
@@ -4487,6 +4539,7 @@ class Handler(BaseHTTPRequestHandler):
                     "agy": {**TOOLS["agy"], "models": list(dict.fromkeys([m for m in CFG.get("agy_models", [""])] + AGY_MODELS))},
                 },
                 "projects": list_projects(), "projects_root": CFG["projects_root"],
+                "wake": CFG.get("wake") or {}, "macs": MACS,
             })
         if path.startswith("/api/image/"):
             fp = upload_path(path.split("/")[3])
@@ -4695,6 +4748,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(sync_antigravity())
             if path == "/api/sync/fetch_ext":
                 return self.send_json(ensure_extension(force=True))
+            if path == "/api/wake/config":
+                w = CFG.setdefault("wake", {"url": "", "no_sleep": False})
+                if "url" in body:
+                    w["url"] = str(body.get("url") or "").strip()[:500]
+                if "no_sleep" in body:
+                    w["no_sleep"] = bool(body["no_sleep"])
+                save_config()
+                return self.send_json({"ok": True, "wake": w})
             if path == "/api/sync/config":
                 c = CFG.setdefault("sync", {})
                 for k in ("claude", "chatgpt", "antigravity"):
@@ -4944,6 +5005,8 @@ def main():
     threading.Thread(target=ensure_extension_bg, daemon=True).start()
     threading.Thread(target=antigravity_loop, daemon=True).start()
     threading.Thread(target=neon_watch, daemon=True).start()
+    threading.Thread(target=detect_macs, daemon=True).start()
+    threading.Thread(target=keep_awake_loop, daemon=True).start()
     threading.Thread(target=lambda: (time.sleep(30), build_usage(True)), daemon=True).start()
     srv = None
     for attempt in range(30):
