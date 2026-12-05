@@ -1,4 +1,4 @@
 {
-  "version": "3.4.3",
-  "notes": "v3.4.3：同步扩展改放到 E 盘（E:\\AIData\\agenthub-extension），C 盘里的旧 extension 文件夹会自动删掉；检查更新不再有几分钟的延迟。"
+  "version": "3.4.4",
+  "notes": "v3.4.4：修复同步扩展“AgentHub 拒绝了配对（403）”。更新后在 Edge 扩展里点“立即同步”。"
 }

@@ -29,7 +29,7 @@ import webpush
 import urllib.request
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-VERSION = "3.4.3"
+VERSION = "3.4.4"
 IS_WIN = os.name == "nt"
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("AGENTHUB_DATA") or os.path.join(APP_DIR, "data")
@@ -3900,9 +3900,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"error": "not found"}, 404)
         if path == "/api/ext/pair":
             # 只给同一台电脑上的浏览器扩展（不经过 tailscale 转发、来源是扩展）
+            # 扩展后台发的 GET 请求，Edge/Chrome 常常不带 Origin；带了的话必须是扩展。网页发来的会带网页自己的 Origin，拒绝。
             origin = self.headers.get("Origin") or ""
             if self.is_local() and not self.headers.get("X-Forwarded-For") and not self.headers.get("Tailscale-User-Login") \
-                    and origin.startswith(("chrome-extension://", "extension://")):
+                    and (not origin or origin.startswith(("chrome-extension://", "extension://"))):
                 return self.send_json({"token": CFG["token"], "version": VERSION, "ext_version": ext_version(),
                                        "settings": sync_status()["settings"]})
             return self.send_json({"error": "只允许本机的同步扩展"}, 403)
