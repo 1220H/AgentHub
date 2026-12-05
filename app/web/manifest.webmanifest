@@ -1,0 +1,11 @@
+{
+  "name": "AgentHub",
+  "short_name": "AgentHub",
+  "display": "standalone",
+  "background_color": "#f6f5f2",
+  "theme_color": "#c2643b",
+  "icons": [
+    {"src": "/icon.png", "sizes": "180x180", "type": "image/png"},
+    {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}

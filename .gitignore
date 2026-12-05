@@ -1,0 +1,6 @@
+app/data/
+__pycache__/
+*.pyc
+app/_previous_version.zip
+app/migrate_data.json
+*.new
