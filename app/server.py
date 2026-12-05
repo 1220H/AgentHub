@@ -29,7 +29,7 @@ import webpush
 import urllib.request
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-VERSION = "3.5.6"
+VERSION = "3.5.7"
 IS_WIN = os.name == "nt"
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("AGENTHUB_DATA") or os.path.join(APP_DIR, "data")
@@ -3782,8 +3782,10 @@ def start_edge_background():
     for exe in (os.path.expandvars(r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"),
                 os.path.expandvars(r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe")):
         if os.path.isfile(exe):
+            # 低优先级（BELOW_NORMAL）启动：打游戏时让游戏优先用 CPU
             subprocess.Popen([exe, "--no-startup-window"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, close_fds=True, creationflags=0x00000008 | 0x00000200 | 0x08000000)
+                             stderr=subprocess.DEVNULL, close_fds=True,
+                             creationflags=0x00000008 | 0x00000200 | 0x08000000 | 0x00004000)
             log("在后台启动了 Edge（给同步扩展用）")
             return True
     return False
