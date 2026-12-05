@@ -172,6 +172,10 @@ details.th .in{white-space:pre-wrap;border-left:2px solid var(--line);padding:2p
 #sheetScrim.on{opacity:1;pointer-events:auto}
 #sheet{position:fixed;left:0;right:0;bottom:0;z-index:51;background:var(--panel);border-radius:20px 20px 0 0;max-height:82vh;overflow:auto;transform:translateY(105%);transition:transform .25s ease;padding:8px 16px calc(var(--sb) + 16px);max-width:760px;margin:0 auto}
 #sheet.on{transform:none}
+#sheet.drag{transition:none}
+/* 长按弹出菜单时手指还按着：别让 iOS 把整个菜单选中变蓝 / 选中文字 */
+#sheet,#sheetScrim,#drawer{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#drawer input,#sheet input,#sheet textarea,#sheet pre,#sheet code,#sheet .notes,#sheet .codev,#sheet .md{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 #sheet .grab{width:38px;height:5px;border-radius:9px;background:var(--line);margin:2px auto 10px}
 #sheet h3{margin:4px 0 12px;font-size:17px;text-align:center}
 #sheet .sec{font-size:12.5px;color:var(--faint);font-weight:600;margin:16px 2px 6px}
@@ -546,8 +550,23 @@ async function memorySheet(project){
 
 // ================= 底部面板 =================
 function openSheet(html,onmount){S.qOpen=false;const s=$("#sheet");s.innerHTML=`<div class="grab"></div>`+html;s.classList.add("on");$("#sheetScrim").classList.add("on");if(onmount)onmount(s);}
-function closeSheet(){S.qOpen=false;$("#sheet").classList.remove("on");$("#sheetScrim").classList.remove("on");}
+function closeSheet(){S.qOpen=false;const sh=$("#sheet");sh.classList.remove("on","drag");sh.style.transform="";$("#sheetScrim").classList.remove("on");$("#sheetScrim").style.opacity="";}
 $("#sheetScrim").onclick=closeSheet;
+// 往下滑关闭：在菜单上（已经滚到顶时）或灰色背景上往下滑都可以
+(function(){const sh=$("#sheet"),sc=$("#sheetScrim");let y0=0,x0=0,t0=0,dy=0,on=false,lock=null;
+  const start=e=>{if(!sh.classList.contains("on"))return;const t=e.touches[0];y0=t.clientY;x0=t.clientX;t0=Date.now();dy=0;lock=null;
+    on=e.currentTarget===sc||sh.scrollTop<=0;};
+  const move=e=>{if(!on)return;const t=e.touches[0];const d=t.clientY-y0,dx=t.clientX-x0;
+    if(lock===null&&Math.abs(d)+Math.abs(dx)>8)lock=(d>0&&Math.abs(d)>Math.abs(dx))?"v":"no";
+    if(lock!=="v")return;
+    if(e.currentTarget===sh&&sh.scrollTop>0){on=false;return;}
+    const ae=document.activeElement;if(ae&&/INPUT|TEXTAREA/.test(ae.tagName)&&sh.contains(ae)&&e.target===ae)return;
+    dy=Math.max(0,d);e.preventDefault();sh.classList.add("drag");sh.style.transform=`translateY(${dy}px)`;sc.style.opacity=String(Math.max(0,1-dy/400));};
+  const end=()=>{if(!on)return;on=false;if(lock!=="v"){return;}
+    const v=dy/Math.max(1,Date.now()-t0);sh.classList.remove("drag");
+    if(dy>90||(v>0.5&&dy>30))closeSheet();else{sh.style.transform="";sc.style.opacity="";}};
+  for(const el of [sh,sc]){el.addEventListener("touchstart",start,{passive:true});el.addEventListener("touchmove",move,{passive:false});
+    el.addEventListener("touchend",end);el.addEventListener("touchcancel",end);}})();
 
 function curSettings(){ // 新对话用草稿，已有对话用对话本身 + 下一条消息的覆盖
   if(!S.cur){const a=S.draft.agent;return{agent:a,kind:S.draft.kind,model:store.get("model_"+a,""),effort:store.get("effort_"+a,""),mode:store.get("mode_"+a,"edits")};}
