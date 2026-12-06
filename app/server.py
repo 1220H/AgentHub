@@ -29,7 +29,7 @@ import webpush
 import urllib.request
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
-VERSION = "3.9.1"
+VERSION = "3.9.2"
 IS_WIN = os.name == "nt"
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("AGENTHUB_DATA") or os.path.join(APP_DIR, "data")
@@ -4369,6 +4369,40 @@ def detect_macs():
     return MACS
 
 
+def desktop_dir():
+    try:
+        import ctypes
+        buf = ctypes.create_unicode_buffer(260)
+        ctypes.windll.shell32.SHGetFolderPathW(None, 0x10, None, 0, buf)
+        if buf.value and os.path.isdir(buf.value):
+            return buf.value
+    except Exception:
+        pass
+    d = os.path.join(os.path.expanduser("~"), "Desktop")
+    return d if os.path.isdir(d) else ""
+
+
+def ensure_game_shortcuts():
+    """在桌面放“游戏模式 / 退出游戏模式”两个双击就能用的文件。"""
+    if not IS_WIN:
+        return
+    ps1 = os.path.join(APP_DIR, "tools", "game_mode.ps1")
+    d = desktop_dir()
+    if not d or not os.path.exists(ps1):
+        return
+    for name, mode in (("游戏模式.bat", "on"), ("退出游戏模式.bat", "off")):
+        fp = os.path.join(d, name)
+        body = '@echo off\r\npowershell -NoProfile -ExecutionPolicy Bypass -File "%s" -Mode %s\r\n' % (ps1, mode)
+        try:
+            old = open(fp, "rb").read() if os.path.exists(fp) else b""
+            new = body.encode("mbcs")
+            if old != new:
+                with open(fp, "wb") as f:
+                    f.write(new)
+        except Exception as e:
+            log("放游戏模式快捷方式失败", e)
+
+
 def keep_awake_loop():
     """有任务在跑（或设置了“保持不睡眠”）时不让电脑睡眠；屏幕照常关。"""
     if not IS_WIN:
@@ -5007,6 +5041,7 @@ def main():
     threading.Thread(target=neon_watch, daemon=True).start()
     threading.Thread(target=detect_macs, daemon=True).start()
     threading.Thread(target=keep_awake_loop, daemon=True).start()
+    threading.Thread(target=ensure_game_shortcuts, daemon=True).start()
     threading.Thread(target=lambda: (time.sleep(30), build_usage(True)), daemon=True).start()
     srv = None
     for attempt in range(30):
